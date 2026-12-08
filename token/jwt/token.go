@@ -51,6 +51,7 @@ var SupportedSignatureAlgorithms = []jose.SignatureAlgorithm{
 	jose.PS256, jose.PS384, jose.PS512,
 	jose.HS256, jose.HS384, jose.HS512,
 	jose.EdDSA,
+	jose.MLDSA44, jose.MLDSA65, jose.MLDSA87,
 	SigningMethodNone,
 }
 
