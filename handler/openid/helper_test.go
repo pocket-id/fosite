@@ -197,3 +197,21 @@ func TestGetAccessTokenHashWithMissingKeyLength(t *testing.T) {
 	hash := h.GetAccessTokenHash(context.Background(), req, resp)
 	assert.Equal(t, "Zfn_XBitThuDJiETU3OALQ", hash)
 }
+
+func TestComputeHashFollowsTheTokenHashGuide(t *testing.T) {
+	// Example values from Table 2 of https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html
+	const accessToken = "YmJiZTAwYmYtMzgyOC00NzhkLTkyOTItNjJjNDM3MGYzOWIy9sFhvH8K_x8UIHj1osisS57f5DduL"
+	for alg, want := range map[string]string{
+		"RS256":     "xsZZrUssMXjL3FBlzoSh2g",
+		"ES384":     "adt46pcdiB-l6eTNifgoVM-5AIJAxq84",
+		"EdDSA":     "p2LHG4H-8pYDc0hyVOo3iIHvZJUqe9tbj3jESOuXbkY",
+		"ML-DSA-65": "sB_U72jyb0WgtX8TsVoqJnm6CD295W9gfSDRxkilB3I",
+	} {
+		t.Run(alg, func(t *testing.T) {
+			sess := &openid.DefaultSession{Headers: &jwt.Headers{Extra: map[string]interface{}{"alg": alg}}}
+			hash, err := (&openid.IDTokenHandleHelper{}).ComputeHash(context.Background(), sess, accessToken)
+			assert.NoError(t, err)
+			assert.Equal(t, want, hash)
+		})
+	}
+}

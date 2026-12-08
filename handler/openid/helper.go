@@ -8,9 +8,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/sha3"
 	"crypto/sha512"
 	"encoding/base64"
-	"strconv"
 	"time"
 
 	"github.com/pocket-id/fosite"
@@ -73,26 +73,26 @@ func (i *IDTokenHandleHelper) IssueExplicitIDToken(ctx context.Context, lifespan
 	return nil
 }
 
-// ComputeHash computes the hash using the alg defined in the id_token header
+// ComputeHash computes the at_hash or c_hash of a token with the digest the OpenID Connect Token Hash Algorithms guide assigns to the ID token's alg
+// See https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html
 func (i *IDTokenHandleHelper) ComputeHash(ctx context.Context, sess Session, token string) (string, error) {
-	var err error
-	hash := sha256.New()
-	if alg, ok := sess.IDTokenHeaders().Get("alg").(string); ok && len(alg) > 2 {
-		if hashSize, err := strconv.Atoi(alg[2:]); err == nil {
-			if hashSize == 384 {
-				hash = sha512.New384()
-			} else if hashSize == 512 {
-				hash = sha512.New()
-			}
-		}
+	var digest []byte
+	alg, _ := sess.IDTokenHeaders().Get("alg").(string)
+	switch alg {
+	case "RS384", "PS384", "ES384", "HS384":
+		sum := sha512.Sum384([]byte(token))
+		digest = sum[:]
+	case "RS512", "PS512", "ES512", "HS512", "EdDSA":
+		// The signer only signs EdDSA with Ed25519 keys, which the guide hashes with SHA-512
+		sum := sha512.Sum512([]byte(token))
+		digest = sum[:]
+	case "ML-DSA-44", "ML-DSA-65", "ML-DSA-87":
+		digest = sha3.SumSHAKE256([]byte(token), 64)
+	default:
+		sum := sha256.Sum256([]byte(token))
+		digest = sum[:]
 	}
 
-	buffer := bytes.NewBufferString(token)
-	_, err = hash.Write(buffer.Bytes())
-	if err != nil {
-		return "", err
-	}
-	hashBuf := bytes.NewBuffer(hash.Sum([]byte{}))
-
-	return base64.RawURLEncoding.EncodeToString(hashBuf.Bytes()[:hashBuf.Len()/2]), nil
+	// The claim is the left-most half of the digest
+	return base64.RawURLEncoding.EncodeToString(digest[:len(digest)/2]), nil
 }
