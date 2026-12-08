@@ -6,7 +6,11 @@ package jwt
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/mldsa"
+	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 	"strings"
@@ -301,4 +305,71 @@ func TestEd25519JSONWebKey(t *testing.T) {
 			assert.Equal(t, sig, validatedSig)
 		})
 	}
+}
+
+func TestKeySet(t *testing.T) {
+	rsaKey := gen.MustRSAKey()
+	ecKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	set := &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
+		{Key: rsaKey, KeyID: "rsa", Algorithm: string(jose.RS256)},
+		{Key: ecKey, KeyID: "ec", Algorithm: string(jose.ES384)},
+		// Keys of different algorithms may share a key ID
+		{Key: mldsaKey, KeyID: "shared", Algorithm: string(jose.MLDSA65)},
+		{Key: gen.MustRSAKey(), KeyID: "shared", Algorithm: string(jose.PS256)},
+		// A rotated key stays in the set after the current key of its algorithm
+		{Key: gen.MustRSAKey(), KeyID: "rsa-previous", Algorithm: string(jose.RS256)},
+	}}
+	strategy := &DefaultSigner{GetPrivateKey: func(_ context.Context) (interface{}, error) { return set, nil }}
+	claims := MapClaims{"sub": "alice", "exp": time.Now().Add(time.Hour).Unix()}
+
+	t.Run("signs with the key for the requested algorithm", func(t *testing.T) {
+		for alg, kid := range map[string]string{"ES384": "ec", "ML-DSA-65": "shared", "PS256": "shared"} {
+			token, _, err := strategy.Generate(context.TODO(), claims, &Headers{Extra: map[string]interface{}{"alg": alg}})
+			require.NoError(t, err)
+
+			decoded, err := strategy.Decode(context.TODO(), token)
+			require.NoError(t, err)
+			assert.Equal(t, alg, decoded.Header["alg"])
+			assert.Equal(t, kid, decoded.Header["kid"])
+			assert.Equal(t, "alice", decoded.Claims["sub"])
+		}
+	})
+
+	t.Run("signs with the first key when no algorithm is requested", func(t *testing.T) {
+		token, _, err := strategy.Generate(context.TODO(), claims, header)
+		require.NoError(t, err)
+
+		decoded, err := strategy.Decode(context.TODO(), token)
+		require.NoError(t, err)
+		assert.Equal(t, "RS256", decoded.Header["alg"])
+		assert.Equal(t, "rsa", decoded.Header["kid"])
+	})
+
+	t.Run("signs with the requested key ID", func(t *testing.T) {
+		token, _, err := strategy.Generate(context.TODO(), claims, &Headers{Extra: map[string]interface{}{"alg": "RS256", "kid": "rsa-previous"}})
+		require.NoError(t, err)
+
+		decoded, err := strategy.Decode(context.TODO(), token)
+		require.NoError(t, err)
+		assert.Equal(t, "rsa-previous", decoded.Header["kid"])
+	})
+
+	t.Run("rejects a key ID whose key has another algorithm", func(t *testing.T) {
+		_, _, err := strategy.Generate(context.TODO(), claims, &Headers{Extra: map[string]interface{}{"alg": "ES384", "kid": "rsa"}})
+		assert.Error(t, err)
+	})
+
+	t.Run("rejects a token that uses a key with another algorithm", func(t *testing.T) {
+		// The RS256 key signs a valid PS256 signature, which must not verify under the key's ID
+		token, _, err := generateToken(claims, &Headers{Extra: map[string]interface{}{"kid": "rsa"}}, jose.PS256, rsaKey)
+		require.NoError(t, err)
+
+		_, err = strategy.Decode(context.TODO(), token)
+		var ve *ValidationError
+		require.ErrorAs(t, err, &ve)
+		assert.True(t, ve.Has(ValidationErrorUnverifiable))
+	})
 }

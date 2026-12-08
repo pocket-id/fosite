@@ -13,6 +13,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/rsa"
 	"crypto/sha256"
+	"slices"
 	"strings"
 
 	"github.com/go-jose/go-jose/v4"
@@ -36,6 +37,8 @@ var SHA256HashSize = crypto.SHA256.Size()
 type GetPrivateKeyFunc func(ctx context.Context) (interface{}, error)
 
 // DefaultSigner is responsible for generating and validating JWT challenges
+// GetPrivateKey may return a *jose.JSONWebKeySet to sign each token with the algorithm its "alg" header asks for and to verify tokens from several keys
+// Every key in a set needs an algorithm, and a key ID that no other key with the same algorithm uses
 type DefaultSigner struct {
 	GetPrivateKey GetPrivateKeyFunc
 }
@@ -45,6 +48,23 @@ func (j *DefaultSigner) Generate(ctx context.Context, claims MapClaims, header M
 	key, err := j.GetPrivateKey(ctx)
 	if err != nil {
 		return "", "", err
+	}
+
+	// A key set signs with its first key for the requested algorithm and key ID, either of which the header may leave out
+	// Matching the key ID too keeps a "kid" header from labelling the token with another key's ID
+	if set, ok := key.(*jose.JSONWebKeySet); ok {
+		var alg, kid string
+		if header != nil {
+			alg, _ = header.Get("alg").(string)
+			kid, _ = header.Get("kid").(string)
+		}
+		i := slices.IndexFunc(set.Keys, func(k jose.JSONWebKey) bool {
+			return (alg == "" || k.Algorithm == alg) && (kid == "" || k.KeyID == kid)
+		})
+		if i < 0 {
+			return "", "", errors.Errorf("no signing key for algorithm %q and key ID %q", alg, kid)
+		}
+		key = &set.Keys[i]
 	}
 
 	switch t := key.(type) {
@@ -103,6 +123,18 @@ func (j *DefaultSigner) verificationKey(ctx context.Context) (interface{}, error
 	key, err := j.GetPrivateKey(ctx)
 	if err != nil {
 		return nil, err
+	}
+
+	// A key set verifies with its public keys, and decodeToken picks the one the token names
+	if set, ok := key.(*jose.JSONWebKeySet); ok {
+		public := &jose.JSONWebKeySet{Keys: make([]jose.JSONWebKey, len(set.Keys))}
+		for i, k := range set.Keys {
+			public.Keys[i] = k.Public()
+			if !public.Keys[i].Valid() {
+				return nil, errors.Errorf("Unable to verify token. Invalid key %q in key set", k.KeyID)
+			}
+		}
+		return public, nil
 	}
 
 	// Generate accepts a JSON Web Key by value too
@@ -176,6 +208,19 @@ func decodeToken(token string, verificationKey interface{}) (*Token, error) {
 	if err != nil {
 		return nil, &ValidationError{Errors: ValidationErrorMalformed, text: err.Error()}
 	}
+
+	// A key set verifies with the key that has both the token's key ID and its algorithm, so a token can't choose another algorithm for a key
+	if set, ok := verificationKey.(*jose.JSONWebKeySet); ok {
+		protected := signed.Signatures[0].Header
+		i := slices.IndexFunc(set.Keys, func(k jose.JSONWebKey) bool {
+			return k.KeyID == protected.KeyID && k.Algorithm == protected.Algorithm
+		})
+		if i < 0 {
+			return nil, &ValidationError{Errors: ValidationErrorUnverifiable, text: "no key for the token's key ID and algorithm"}
+		}
+		verificationKey = &set.Keys[i]
+	}
+
 	if _, err := signed.Verify(pointer(verificationKey)); err != nil {
 		return nil, &ValidationError{Errors: ValidationErrorSignatureInvalid, text: err.Error()}
 	}
