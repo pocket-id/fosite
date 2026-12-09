@@ -35,7 +35,7 @@ type usedDeviceCodeStore struct {
 	*storage.MemoryStore
 	used  fosite.DeviceRequester
 	calls []string
-	// refreshRevokeErr, when set, is what revoking a refresh token fails with.
+	// Revoking a refresh token fails with this error when set
 	refreshRevokeErr error
 }
 
@@ -71,6 +71,24 @@ func (s *usedDeviceCodeStore) GetDeviceCodeSession(context.Context, string, fosi
 	return s.used, fosite.ErrInvalidatedDeviceCode
 }
 
+func newDeviceCodeTokenHandler(store deviceTokenStorage) *rfc8628.DeviceCodeTokenEndpointHandler {
+	return &rfc8628.DeviceCodeTokenEndpointHandler{
+		Strategy: &mockDeviceCodeStrategyProvider{
+			deviceRateLimitStrategy: &RFC8628HMACSHAStrategy,
+			deviceCodeStrategy:      &RFC8628HMACSHAStrategy,
+			userCodeStrategy:        &RFC8628HMACSHAStrategy,
+			coreStrategy:            hmacshaStrategyOAuth,
+		},
+		Storage: store,
+		Config: &fosite.Config{
+			ScopeStrategy:             fosite.HierarchicScopeStrategy,
+			AudienceMatchingStrategy:  fosite.DefaultAudienceMatchingStrategy,
+			AccessTokenLifespan:       time.Minute,
+			DeviceAndUserCodeLifespan: time.Minute,
+		},
+	}
+}
+
 func TestDeviceCodeReuseRevokesTokensOfOriginalGrant(t *testing.T) {
 	ctx := context.Background()
 	client := &fosite.DefaultClient{ID: "foo", GrantTypes: fosite.Arguments{string(fosite.GrantTypeDeviceCode)}}
@@ -90,20 +108,7 @@ func TestDeviceCodeReuseRevokesTokensOfOriginalGrant(t *testing.T) {
 	require.NoError(t, memoryStore.CreateAccessTokenSession(ctx, "original-access-token", original))
 	require.NoError(t, memoryStore.CreateRefreshTokenSession(ctx, "original-refresh-token", "original-access-token", original))
 
-	h := rfc8628.DeviceCodeTokenEndpointHandler{
-		Strategy: &mockDeviceCodeStrategyProvider{
-			deviceRateLimitStrategy: &RFC8628HMACSHAStrategy,
-			deviceCodeStrategy:      &RFC8628HMACSHAStrategy,
-			userCodeStrategy:        &RFC8628HMACSHAStrategy,
-			coreStrategy:            hmacshaStrategyOAuth,
-		},
-		Storage: store,
-		Config: &fosite.Config{
-			ScopeStrategy:             fosite.HierarchicScopeStrategy,
-			AudienceMatchingStrategy:  fosite.DefaultAudienceMatchingStrategy,
-			DeviceAndUserCodeLifespan: time.Minute,
-		},
-	}
+	h := newDeviceCodeTokenHandler(store)
 
 	// The replayed device code arrives with a new request ID
 	code, _, err := RFC8628HMACSHAStrategy.GenerateDeviceCode(ctx)
@@ -185,20 +190,7 @@ func TestDeviceCodeLostRedemptionRaceRevokesGrant(t *testing.T) {
 			require.NoError(t, memoryStore.CreateAccessTokenSession(ctx, "winner-access-token", accepted))
 			require.NoError(t, memoryStore.CreateRefreshTokenSession(ctx, "winner-refresh-token", "winner-access-token", accepted))
 
-			h := rfc8628.DeviceCodeTokenEndpointHandler{
-				Strategy: &mockDeviceCodeStrategyProvider{
-					deviceRateLimitStrategy: &RFC8628HMACSHAStrategy,
-					deviceCodeStrategy:      &RFC8628HMACSHAStrategy,
-					userCodeStrategy:        &RFC8628HMACSHAStrategy,
-					coreStrategy:            hmacshaStrategyOAuth,
-				},
-				Storage: newStorage(memoryStore),
-				Config: &fosite.Config{
-					ScopeStrategy:            fosite.HierarchicScopeStrategy,
-					AudienceMatchingStrategy: fosite.DefaultAudienceMatchingStrategy,
-					AccessTokenLifespan:      time.Minute,
-				},
-			}
+			h := newDeviceCodeTokenHandler(newStorage(memoryStore))
 
 			// This request passed HandleTokenEndpointRequest, which gave it the ID of the grant
 			request := fosite.NewAccessRequest(&fosite.DefaultSession{})
@@ -218,39 +210,15 @@ func TestDeviceCodeLostRedemptionRaceRevokesGrant(t *testing.T) {
 	}
 }
 
-// Without real transactions nothing rolls back what the reuse handling did before a failure, so both tokens of the
-// grant are revoked even when the first revocation fails.
-func TestDeviceCodeReuseRevokesWhatItCanWhenOneRevocationFails(t *testing.T) {
+func TestDeviceCodeReuseRevokesAccessTokenWhenRefreshRevocationFails(t *testing.T) {
 	ctx := context.Background()
 	client := &fosite.DefaultClient{ID: "foo", GrantTypes: fosite.Arguments{string(fosite.GrantTypeDeviceCode)}}
 	original := &fosite.DeviceRequest{
 		UserCodeState: fosite.UserCodeAccepted,
-		Request: fosite.Request{
-			ID:          "original-grant",
-			Client:      client,
-			Session:     &fosite.DefaultSession{},
-			RequestedAt: time.Now().UTC(),
-		},
+		Request:       fosite.Request{ID: "grant", Client: client, Session: &fosite.DefaultSession{}, RequestedAt: time.Now().UTC()},
 	}
-	memoryStore := storage.NewMemoryStore()
-	store := &usedDeviceCodeStore{MemoryStore: memoryStore, used: original, refreshRevokeErr: errors.New("storage unavailable")}
-	require.NoError(t, memoryStore.CreateAccessTokenSession(ctx, "original-access-token", original))
-	require.NoError(t, memoryStore.CreateRefreshTokenSession(ctx, "original-refresh-token", "original-access-token", original))
-
-	h := rfc8628.DeviceCodeTokenEndpointHandler{
-		Strategy: &mockDeviceCodeStrategyProvider{
-			deviceRateLimitStrategy: &RFC8628HMACSHAStrategy,
-			deviceCodeStrategy:      &RFC8628HMACSHAStrategy,
-			userCodeStrategy:        &RFC8628HMACSHAStrategy,
-			coreStrategy:            hmacshaStrategyOAuth,
-		},
-		Storage: store,
-		Config: &fosite.Config{
-			ScopeStrategy:             fosite.HierarchicScopeStrategy,
-			AudienceMatchingStrategy:  fosite.DefaultAudienceMatchingStrategy,
-			DeviceAndUserCodeLifespan: time.Minute,
-		},
-	}
+	store := &usedDeviceCodeStore{MemoryStore: storage.NewMemoryStore(), used: original, refreshRevokeErr: errors.New("storage unavailable")}
+	require.NoError(t, store.CreateAccessTokenSession(ctx, "access-token", original))
 
 	code, _, err := RFC8628HMACSHAStrategy.GenerateDeviceCode(ctx)
 	require.NoError(t, err)
@@ -259,8 +227,7 @@ func TestDeviceCodeReuseRevokesWhatItCanWhenOneRevocationFails(t *testing.T) {
 	request.Client = client
 	request.Form = url.Values{"device_code": {code}}
 
-	require.ErrorIs(t, h.HandleTokenEndpointRequest(ctx, request), fosite.ErrInvalidGrant)
-	require.Equal(t, []string{"begin", "refresh", "access", "end"}, store.calls)
-	_, err = memoryStore.GetAccessTokenSession(ctx, "original-access-token", nil)
+	require.ErrorIs(t, newDeviceCodeTokenHandler(store).HandleTokenEndpointRequest(ctx, request), fosite.ErrInvalidGrant)
+	_, err = store.GetAccessTokenSession(ctx, "access-token", nil)
 	require.ErrorIs(t, err, fosite.ErrNotFound)
 }

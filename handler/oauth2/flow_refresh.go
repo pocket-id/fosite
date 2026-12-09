@@ -190,12 +190,12 @@ func (c *RefreshTokenGrantHandler) PopulateTokenEndpointResponse(ctx context.Con
 //	associated with it are both revoked.
 func (c *RefreshTokenGrantHandler) handleRefreshTokenReuse(ctx context.Context, signature string, req fosite.Requester) error {
 	err := c.Storage.Transaction(ctx, func(ctx context.Context) error {
-		if err := c.Storage.RefreshTokenStorage().DeleteRefreshTokenSession(ctx, signature); err != nil {
-			return err
-		}
-		// Both revocations are attempted whatever the first one returns: a storage without real transactions cannot
-		// roll the first one back, so stopping at its error would leave the access token alive.
+		// Every step is attempted whatever the previous one returned, so a storage without real transactions still revokes what it can
+		// A concurrent replay may already have deleted the reused token, which is fine
 		var errs []error
+		if err := c.Storage.RefreshTokenStorage().DeleteRefreshTokenSession(ctx, signature); err != nil && !errors.Is(err, fosite.ErrNotFound) {
+			errs = append(errs, err)
+		}
 		if err := c.Storage.TokenRevocationStorage().RevokeRefreshToken(ctx, req.GetID()); err != nil && !errors.Is(err, fosite.ErrNotFound) {
 			errs = append(errs, err)
 		}
