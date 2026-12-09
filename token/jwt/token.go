@@ -307,7 +307,7 @@ func ParseWithClaims(rawToken string, claims MapClaims, keyFunc Keyfunc) (*Token
 }
 
 // verifySignature checks the token's signature with a key its algorithm may use
-func verifySignature(rawToken string, token *Token, key any) *ValidationError {
+func verifySignature(rawToken string, token *Token, key any) error {
 	if token.Method == SigningMethodNone || isUnsafeNoneKey(key) {
 		return &ValidationError{Errors: ValidationErrorSignatureInvalid, text: "the none signing method needs the UnsafeAllowNoneSignatureType key"}
 	}

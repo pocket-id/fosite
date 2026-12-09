@@ -488,8 +488,8 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionNotAcceptedBefor
 	s.EqualError(err, fosite.ErrInvalidGrant.Error(), "expected error, nbf claim in assertion indicates, that assertion can not be accepted now")
 	s.Equal(
 		fmt.Sprintf(
-			"The JWT in \"assertion\" request parameter contains an \"nbf\" (not before) claim, that identifies the time '%s' before which the token MUST NOT be accepted.",
-			nbf.Format(time.RFC3339),
+			`The JWT in "assertion" request parameter contains an "nbf" (not before) claim, that identifies the time "%s" before which the token MUST NOT be accepted.`,
+			cl.NotBefore.Time().Format(time.RFC3339),
 		),
 		fosite.ErrorToRFC6749Error(err).HintField,
 	)
