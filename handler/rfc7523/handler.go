@@ -6,29 +6,73 @@ package rfc7523
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jws"
+	"github.com/lestrrat-go/jwx/v4/jwt"
+	"github.com/pkg/errors"
 
 	"github.com/ory/x/errorsx"
 	"github.com/pocket-id/fosite"
 	"github.com/pocket-id/fosite/handler/oauth2"
-
-	"github.com/go-jose/go-jose/v4"
-	"github.com/go-jose/go-jose/v4/jwt"
+	fositejwt "github.com/pocket-id/fosite/token/jwt"
 )
 
 // #nosec:gosec G101 - False Positive
 const grantTypeJWTBearer = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 
-// assertionSignatureAlgorithms is the list of signature algorithms accepted for the
-// JWT bearer assertion. Unlike fosite's own JWT parser this excludes "none", because
-// assertions must be signed.
-var assertionSignatureAlgorithms = []jose.SignatureAlgorithm{
-	jose.RS256, jose.RS384, jose.RS512,
-	jose.ES256, jose.ES384, jose.ES512,
-	jose.PS256, jose.PS384, jose.PS512,
-	jose.HS256, jose.HS384, jose.HS512,
-	jose.EdDSA,
+// assertion is a JWT bearer assertion whose signature has not been verified yet
+type assertion struct {
+	raw []byte
+	alg jwa.SignatureAlgorithm
+	kid string
+	// claims are not verified until verify succeeds
+	claims jwt.Token
+}
+
+// parseAssertion parses a compact JWT signed with one of the accepted algorithms, without verifying its signature
+func parseAssertion(raw string) (*assertion, error) {
+	msg, err := jws.Parse([]byte(raw), jws.WithCompact())
+	if err != nil {
+		return nil, err
+	}
+
+	signatures := msg.Signatures()
+	if len(signatures) != 1 {
+		return nil, errors.Errorf("only one signature supported, got %d", len(signatures))
+	}
+
+	headers := signatures[0].ProtectedHeaders()
+	alg, ok := headers.Algorithm()
+	// Assertions must be signed, so reject "none" even though IsSupportedSignatureAlgorithm accepts it for JWT decoding
+	if !ok || alg == fositejwt.SigningMethodNone || !fositejwt.IsSupportedSignatureAlgorithm(alg) {
+		return nil, errors.Errorf("unexpected signature algorithm %q", alg)
+	}
+
+	kid, _ := headers.KeyID()
+	a := &assertion{
+		raw: []byte(raw),
+		alg: alg,
+		kid: kid,
+	}
+	return a, nil
+}
+
+// verify checks the assertion's signature with a key that supports its algorithm
+func (a *assertion) verify(key jwk.Key) error {
+	if !fositejwt.KeySupportsAlgorithm(key, a.alg) {
+		return errors.Errorf("signature algorithm %q is not allowed for the key", a.alg)
+	}
+
+	_, err := jws.Verify(a.raw,
+		jws.WithKey(a.alg, key),
+		jws.WithStrictECDSA(true),
+	)
+	return err
 }
 
 var _ fosite.TokenEndpointHandler = (*Handler)(nil)
@@ -55,7 +99,8 @@ type Handler struct {
 // HandleTokenEndpointRequest implements https://tools.ietf.org/html/rfc6749#section-4.1.3 (everything) and
 // https://tools.ietf.org/html/rfc7523#section-2.1 (everything)
 func (c *Handler) HandleTokenEndpointRequest(ctx context.Context, request fosite.AccessRequester) error {
-	if err := c.CheckRequest(ctx, request); err != nil {
+	err := c.CheckRequest(ctx, request)
+	if err != nil {
 		return err
 	}
 
@@ -64,7 +109,7 @@ func (c *Handler) HandleTokenEndpointRequest(ctx context.Context, request fosite
 		return errorsx.WithStack(fosite.ErrInvalidRequest.WithHintf("The assertion request parameter must be set when using grant_type of '%s'.", grantTypeJWTBearer))
 	}
 
-	token, err := jwt.ParseSigned(assertion, assertionSignatureAlgorithms)
+	token, err := parseAssertion(assertion)
 	if err != nil {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("Unable to parse JSON Web Token passed in \"assertion\" request parameter.").
@@ -73,7 +118,8 @@ func (c *Handler) HandleTokenEndpointRequest(ctx context.Context, request fosite
 	}
 
 	// Check fo required claims in token, so we can later find public key based on them.
-	if err := c.validateTokenPreRequisites(token); err != nil {
+	err = c.validateTokenPreRequisites(token)
+	if err != nil {
 		return err
 	}
 
@@ -82,31 +128,39 @@ func (c *Handler) HandleTokenEndpointRequest(ctx context.Context, request fosite
 		return err
 	}
 
-	claims := jwt.Claims{}
-	if err := token.Claims(key, &claims); err != nil {
+	err = token.verify(key)
+	if err != nil {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("Unable to verify the integrity of the 'assertion' value.").
 			WithWrap(err).WithDebug(err.Error()),
 		)
 	}
+	claims := token.claims
 
-	if err := c.validateTokenClaims(ctx, claims, key); err != nil {
+	err = c.validateTokenClaims(ctx, claims)
+	if err != nil {
 		return err
 	}
 
-	scopes, err := c.Storage.RFC7523KeyStorage().GetPublicKeyScopes(ctx, claims.Issuer, claims.Subject, key.KeyID)
+	issuer, _ := claims.Issuer()
+	subject, _ := claims.Subject()
+	keyID, _ := key.KeyID()
+	scopes, err := c.Storage.RFC7523KeyStorage().GetPublicKeyScopes(ctx, issuer, subject, keyID)
 	if err != nil {
 		return errorsx.WithStack(fosite.ErrServerError.WithWrap(err).WithDebug(err.Error()))
 	}
 
 	for _, scope := range request.GetRequestedScopes() {
 		if !c.Config.GetScopeStrategy(ctx)(scopes, scope) {
-			return errorsx.WithStack(fosite.ErrInvalidScope.WithHintf("The public key registered for issuer \"%s\" and subject \"%s\" is not allowed to request scope \"%s\".", claims.Issuer, claims.Subject, scope))
+			return errorsx.WithStack(fosite.ErrInvalidScope.WithHintf(`The public key registered for issuer "%s" and subject "%s" is not allowed to request scope "%s".`, issuer, subject, scope))
 		}
 	}
 
-	if claims.ID != "" {
-		if err := c.Storage.RFC7523KeyStorage().MarkJWTUsedForTime(ctx, claims.ID, claims.Expiry.Time()); err != nil {
+	jti, _ := claims.JwtID()
+	if jti != "" {
+		expiry, _ := claims.Expiration()
+		err = c.Storage.RFC7523KeyStorage().MarkJWTUsedForTime(ctx, jti, expiry)
+		if err != nil {
 			return errorsx.WithStack(fosite.ErrServerError.WithWrap(err).WithDebug(err.Error()))
 		}
 	}
@@ -125,7 +179,8 @@ func (c *Handler) HandleTokenEndpointRequest(ctx context.Context, request fosite
 		omitAudience = p.GetGrantTypeJWTBearerOmitAssertionAudience(ctx)
 	}
 	if !omitAudience {
-		for _, audience := range claims.Audience {
+		audiences, _ := claims.Audience()
+		for _, audience := range audiences {
 			request.GrantAudience(audience)
 		}
 	}
@@ -137,7 +192,7 @@ func (c *Handler) HandleTokenEndpointRequest(ctx context.Context, request fosite
 
 	atLifespan := fosite.GetEffectiveLifespan(request.GetClient(), fosite.GrantTypeJWTBearer, fosite.AccessToken, c.Config.GetAccessTokenLifespan(ctx))
 	session.SetExpiresAt(fosite.AccessToken, oauth2.AccessTokenExpiresAt(atLifespan))
-	session.SetSubject(claims.Subject)
+	session.SetSubject(subject)
 
 	return nil
 }
@@ -202,136 +257,134 @@ func (c *Handler) CheckRequest(ctx context.Context, request fosite.AccessRequest
 	return nil
 }
 
-func (c *Handler) validateTokenPreRequisites(token *jwt.JSONWebToken) error {
-	unverifiedClaims := jwt.Claims{}
-	if err := token.UnsafeClaimsWithoutVerification(&unverifiedClaims); err != nil {
+func (c *Handler) validateTokenPreRequisites(token *assertion) error {
+	unverifiedClaims, err := jwt.ParseInsecure(token.raw)
+	if err != nil {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("Looks like there are no claims in JWT in \"assertion\" request parameter.").
 			WithWrap(err).WithDebug(err.Error()),
 		)
 	}
-	if unverifiedClaims.Issuer == "" {
+
+	issuer, _ := unverifiedClaims.Issuer()
+	if issuer == "" {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("The JWT in \"assertion\" request parameter MUST contain an \"iss\" (issuer) claim."),
 		)
 	}
-	if unverifiedClaims.Subject == "" {
+
+	subject, _ := unverifiedClaims.Subject()
+	if subject == "" {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("The JWT in \"assertion\" request parameter MUST contain a \"sub\" (subject) claim."),
 		)
 	}
 
+	token.claims = unverifiedClaims
 	return nil
 }
 
-func (c *Handler) findPublicKeyForToken(ctx context.Context, token *jwt.JSONWebToken) (*jose.JSONWebKey, error) {
-	unverifiedClaims := jwt.Claims{}
-	if err := token.UnsafeClaimsWithoutVerification(&unverifiedClaims); err != nil {
-		return nil, errorsx.WithStack(fosite.ErrInvalidRequest.WithWrap(err).WithDebug(err.Error()))
-	}
-
-	var keyID string
-	for _, header := range token.Headers {
-		if header.KeyID != "" {
-			keyID = header.KeyID
-			break
-		}
-	}
+func (c *Handler) findPublicKeyForToken(ctx context.Context, token *assertion) (jwk.Key, error) {
+	issuer, _ := token.claims.Issuer()
+	subject, _ := token.claims.Subject()
 
 	keyNotFoundErr := fosite.ErrInvalidGrant.WithHintf(
-		"No public JWK was registered for issuer \"%s\" and subject \"%s\", and public key is required to check signature of JWT in \"assertion\" request parameter.",
-		unverifiedClaims.Issuer,
-		unverifiedClaims.Subject,
+		`No public JWK was registered for issuer "%s" and subject "%s", and public key is required to check signature of JWT in "assertion" request parameter.`,
+		issuer,
+		subject,
 	)
-	if keyID != "" {
-		key, err := c.Storage.RFC7523KeyStorage().GetPublicKey(ctx, unverifiedClaims.Issuer, unverifiedClaims.Subject, keyID)
+	if token.kid != "" {
+		key, err := c.Storage.RFC7523KeyStorage().GetPublicKey(ctx, issuer, subject, token.kid)
 		if err != nil {
 			return nil, errorsx.WithStack(keyNotFoundErr.WithWrap(err).WithDebug(err.Error()))
 		}
+
 		return key, nil
 	}
 
-	keys, err := c.Storage.RFC7523KeyStorage().GetPublicKeys(ctx, unverifiedClaims.Issuer, unverifiedClaims.Subject)
+	keys, err := c.Storage.RFC7523KeyStorage().GetPublicKeys(ctx, issuer, subject)
 	if err != nil {
 		return nil, errorsx.WithStack(keyNotFoundErr.WithWrap(err).WithDebug(err.Error()))
 	}
 
-	claims := jwt.Claims{}
-	for _, key := range keys.Keys {
-		err := token.Claims(key, &claims)
-		if err == nil {
-			return &key, nil
+	// Without a key ID the assertion is checked against each key registered for the issuer and subject, of any algorithm
+	for _, key := range keys.All() {
+		if token.verify(key) == nil {
+			return key, nil
 		}
 	}
 
 	return nil, errorsx.WithStack(keyNotFoundErr)
 }
 
-func (c *Handler) validateTokenClaims(ctx context.Context, claims jwt.Claims, key *jose.JSONWebKey) error {
-	if len(claims.Audience) == 0 {
+func (c *Handler) validateTokenClaims(ctx context.Context, claims jwt.Token) error {
+	audiences, _ := claims.Audience()
+	if len(audiences) == 0 {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("The JWT in \"assertion\" request parameter MUST contain an \"aud\" (audience) claim."),
 		)
 	}
 
-	if !audienceMatchesTokenURLs(claims, c.Config.GetTokenURLs(ctx)) {
+	if !audienceMatchesTokenURLs(audiences, c.Config.GetTokenURLs(ctx)) {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHintf(
 				`The JWT in "assertion" request parameter MUST contain an "aud" (audience) claim containing a value "%s" that identifies the authorization server as an intended audience.`,
 				strings.Join(c.Config.GetTokenURLs(ctx), `" or "`)))
 	}
 
-	if claims.Expiry == nil {
+	expiry, hasExpiry := claims.Expiration()
+	if !hasExpiry {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("The JWT in \"assertion\" request parameter MUST contain an \"exp\" (expiration time) claim."),
 		)
 	}
 
-	if claims.Expiry.Time().Before(time.Now()) {
+	if expiry.Before(time.Now()) {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("The JWT in \"assertion\" request parameter expired."),
 		)
 	}
 
-	if claims.NotBefore != nil && !claims.NotBefore.Time().Before(time.Now()) {
+	notBefore, ok := claims.NotBefore()
+	if ok && !notBefore.Before(time.Now()) {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHintf(
-				"The JWT in \"assertion\" request parameter contains an \"nbf\" (not before) claim, that identifies the time '%s' before which the token MUST NOT be accepted.",
-				claims.NotBefore.Time().Format(time.RFC3339),
+				`The JWT in "assertion" request parameter contains an "nbf" (not before) claim, that identifies the time "%s" before which the token MUST NOT be accepted.`,
+				notBefore.Format(time.RFC3339),
 			),
 		)
 	}
 
-	if !c.Config.GetGrantTypeJWTBearerIssuedDateOptional(ctx) && claims.IssuedAt == nil {
+	issuedAt, hasIssuedAt := claims.IssuedAt()
+	if !c.Config.GetGrantTypeJWTBearerIssuedDateOptional(ctx) && !hasIssuedAt {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("The JWT in \"assertion\" request parameter MUST contain an \"iat\" (issued at) claim."),
 		)
 	}
 
-	var issuedDate time.Time
-	if claims.IssuedAt != nil {
-		issuedDate = claims.IssuedAt.Time()
-	} else {
-		issuedDate = time.Now()
+	issuedDate := time.Now()
+	if hasIssuedAt {
+		issuedDate = issuedAt
 	}
-	if claims.Expiry.Time().Sub(issuedDate) > c.Config.GetJWTMaxDuration(ctx) {
+	if expiry.Sub(issuedDate) > c.Config.GetJWTMaxDuration(ctx) {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHintf(
-				"The JWT in \"assertion\" request parameter contains an \"exp\" (expiration time) claim with value \"%s\" that is unreasonably far in the future, considering token issued at \"%s\".",
-				claims.Expiry.Time().Format(time.RFC3339),
+				`The JWT in "assertion" request parameter contains an "exp" (expiration time) claim with value "%s" that is unreasonably far in the future, considering token issued at "%s".`,
+				expiry.Format(time.RFC3339),
 				issuedDate.Format(time.RFC3339),
 			),
 		)
 	}
 
-	if !c.Config.GetGrantTypeJWTBearerIDOptional(ctx) && claims.ID == "" {
+	jti, _ := claims.JwtID()
+	if !c.Config.GetGrantTypeJWTBearerIDOptional(ctx) && jti == "" {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHint("The JWT in \"assertion\" request parameter MUST contain an \"jti\" (JWT ID) claim."),
 		)
 	}
 
-	if claims.ID != "" {
-		used, err := c.Storage.RFC7523KeyStorage().IsJWTUsed(ctx, claims.ID)
+	if jti != "" {
+		used, err := c.Storage.RFC7523KeyStorage().IsJWTUsed(ctx, jti)
 		if err != nil {
 			return errorsx.WithStack(fosite.ErrServerError.WithWrap(err).WithDebug(err.Error()))
 		}
@@ -343,9 +396,9 @@ func (c *Handler) validateTokenClaims(ctx context.Context, claims jwt.Claims, ke
 	return nil
 }
 
-func audienceMatchesTokenURLs(claims jwt.Claims, tokenURLs []string) bool {
+func audienceMatchesTokenURLs(audiences []string, tokenURLs []string) bool {
 	for _, tokenURL := range tokenURLs {
-		if claims.Audience.Contains(tokenURL) {
+		if slices.Contains(audiences, tokenURL) {
 			return true
 		}
 	}

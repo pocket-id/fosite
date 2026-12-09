@@ -1,10 +1,10 @@
 // Copyright © 2025 Ory Corp
+// Modified by contributors to the Pocket ID fork.
 // SPDX-License-Identifier: Apache-2.0
 
 package jwt
 
-// Validation provides a backwards compatible error definition
-// from `jwt-go` to `go-jose`.
+// Validation provides a backwards compatible error definition from `jwt-go`
 // The sourcecode was taken from https://github.com/dgrijalva/jwt-go/blob/master/errors.go
 //
 // > The errors that might occur when parsing and validating a token

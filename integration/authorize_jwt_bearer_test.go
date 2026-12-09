@@ -13,7 +13,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -33,11 +32,11 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponseWithRequiredParamsOnly() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
 		},
 	}, []string{"fosite"})
 
@@ -48,12 +47,12 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponseWithMultipleAudienceInAsser
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL, "https://example.com/oauth"},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, []string{"fosite"})
 
@@ -64,12 +63,12 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponseWithMultipleScopesInRequest
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, []string{"fosite", "gitlab"})
 
@@ -80,12 +79,12 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponseWithoutScopes() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, nil)
 
@@ -96,12 +95,12 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponseWithExtraClaim() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 		PrivateClaims: map[string]interface{}{"extraClaim": "extraClaimValue"},
 	}, []string{"fosite"})
@@ -113,13 +112,13 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponseWithNotBeforeClaim() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:    firstJWTBearerIssuer,
 			Subject:   firstJWTBearerSubject,
 			Audience:  []string{tokenURL},
-			Expiry:    jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			NotBefore: jwt.NewNumericDate(time.Now()),
+			Expiry:    clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt:  clients.NewNumericDate(time.Now()),
+			NotBefore: clients.NewNumericDate(time.Now()),
 		},
 	}, []string{"fosite"})
 
@@ -130,12 +129,12 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponseWithJTIClaim() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 			ID:       uuid.New().String(),
 		},
 	}, []string{"fosite"})
@@ -147,13 +146,13 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponse() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:    firstJWTBearerIssuer,
 			Subject:   firstJWTBearerSubject,
 			Audience:  []string{tokenURL, "example.com"},
-			Expiry:    jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			NotBefore: jwt.NewNumericDate(time.Now().Add(-time.Hour)),
+			Expiry:    clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt:  clients.NewNumericDate(time.Now()),
+			NotBefore: clients.NewNumericDate(time.Now().Add(-time.Hour)),
 			ID:        uuid.New().String(),
 		},
 		PrivateClaims: map[string]interface{}{"random": "random"},
@@ -166,12 +165,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithExpiredJWT() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(-time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(-time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, []string{"fosite"})
 
@@ -182,12 +181,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithExpiryMaxDuration() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(365 * 24 * time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(365 * 24 * time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, []string{"fosite"})
 
@@ -204,12 +203,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithInvalidPrivateKey() {
 	}
 
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, nil)
 
@@ -225,12 +224,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithInvalidKeyID() {
 	}
 
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, nil)
 
@@ -241,12 +240,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithInvalidAudience() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{"https://example.com/oauth"},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, nil)
 
@@ -257,12 +256,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseForSecondRequestWithSameJTI() {
 	ctx := context.Background()
 	client := s.getClient()
 	config := &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 			ID:       uuid.New().String(),
 		},
 	}
@@ -278,12 +277,12 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponseForSecondRequestWithSameJTI
 	ctx := context.Background()
 	client := s.getClient()
 	config := &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Second)),
-			IssuedAt: jwt.NewNumericDate(time.Now().Add(-time.Hour)),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Second)),
+			IssuedAt: clients.NewNumericDate(time.Now().Add(-time.Hour)),
 			ID:       uuid.New().String(),
 		},
 	}
@@ -292,7 +291,7 @@ func (s *authorizeJWTBearerSuite) TestSuccessResponseForSecondRequestWithSameJTI
 	require.NoError(s.T(), err)
 
 	time.Sleep(time.Second)
-	config.Expiry = jwt.NewNumericDate(time.Now().Add(time.Hour))
+	config.Expiry = clients.NewNumericDate(time.Now().Add(time.Hour))
 
 	token2, err := client.GetToken(ctx, config, nil)
 
@@ -303,13 +302,13 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithNotBeforeLaterThenIssueAt()
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:    firstJWTBearerIssuer,
 			Subject:   firstJWTBearerSubject,
 			Audience:  []string{tokenURL},
-			Expiry:    jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			NotBefore: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+			Expiry:    clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt:  clients.NewNumericDate(time.Now()),
+			NotBefore: clients.NewNumericDate(time.Now().Add(time.Hour)),
 		},
 	}, nil)
 
@@ -320,12 +319,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithoutSubject() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  "",
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, nil)
 
@@ -336,12 +335,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithWrongSubject() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  "wrong_subject",
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, nil)
 
@@ -352,12 +351,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithWrongIssuer() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   "wrong_issuer",
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, nil)
 
@@ -368,12 +367,12 @@ func (s *authorizeJWTBearerSuite) TestBadResponseWithWrongScope() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 		},
 	}, []string{"fosite", "permission"})
 

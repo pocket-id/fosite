@@ -13,7 +13,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 
@@ -40,20 +39,20 @@ func (s *introspectJWTBearerTokenSuite) SetupTest() {
 	s.audience = []string{tokenURL, "https://example.com"}
 
 	s.clientTokenPayload = &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: s.audience,
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
 		},
 	}
 
 	s.appTokenPayload = &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   secondJWTBearerIssuer,
 			Subject:  secondJWTBearerSubject,
 			Audience: s.audience,
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
 		},
 	}
 }
@@ -251,11 +250,11 @@ func TestIntrospectJWTBearerTokenSuite(t *testing.T) {
 	}
 
 	token, err := client.GetToken(context.Background(), &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   secondJWTBearerIssuer,
 			Subject:  secondJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
 		},
 	}, []string{"fosite"})
 	if err != nil {

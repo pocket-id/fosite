@@ -9,21 +9,21 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"math"
+	"strconv"
 	"time"
-
-	jjson "github.com/go-jose/go-jose/v4/json"
 
 	"github.com/ory/x/errorsx"
 )
 
 var TimeFunc = time.Now
 
-// MapClaims provides backwards compatible validations not available in `go-jose`.
+// MapClaims provides backwards compatible validations from jwt-go.
 // It was taken from [here](https://raw.githubusercontent.com/form3tech-oss/jwt-go/master/map_claims.go).
 //
-// Claims type that uses the map[string]interface{} for JSON decoding
+// Claims type that uses the map[string]any for JSON decoding
 // This is the default claims type if you don't supply one
-type MapClaims map[string]interface{}
+type MapClaims map[string]any
 
 // Compares the aud claim against cmp.
 // If required is false, this method will return true if the value matches or is unset
@@ -32,7 +32,7 @@ func (m MapClaims) VerifyAudience(cmp string, req bool) bool {
 	switch v := m["aud"].(type) {
 	case []string:
 		aud = v
-	case []interface{}:
+	case []any:
 		for _, a := range v {
 			vs, ok := a.(string)
 			if !ok {
@@ -134,20 +134,81 @@ func (m MapClaims) Valid() error {
 	return vErr
 }
 
+// UnmarshalJSON decodes the claims into the map, with each JSON number that holds an integer decoded as an int64 and any other as a float64
 func (m MapClaims) UnmarshalJSON(b []byte) error {
-	// This custom unmarshal allows to configure the
-	// go-jose decoding settings since there is no other way
-	// see https://github.com/square/go-jose/issues/353.
-	// If issue is closed with a better solution
-	// this custom Unmarshal method can be removed
-	d := jjson.NewDecoder(bytes.NewReader(b))
-	mp := map[string]interface{}(m)
-	d.SetNumberType(jjson.UnmarshalIntOrFloat)
-	if err := d.Decode(&mp); err != nil {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	var mp map[string]any
+	err := d.Decode(&mp)
+	if err != nil {
 		return errorsx.WithStack(err)
 	}
 
+	if len(mp) > 0 && m == nil {
+		return errorsx.WithStack(errors.New("cannot decode claims into a nil map"))
+	}
+
+	for k, v := range mp {
+		v, err := intOrFloatNumbers(v)
+		if err != nil {
+			return errorsx.WithStack(err)
+		}
+
+		m[k] = v
+	}
+
 	return nil
+}
+
+// intOrFloatNumbers replaces each json.Number in a decoded JSON value with an int64 when it holds an integer and a float64 otherwise
+func intOrFloatNumbers(v any) (any, error) {
+	switch t := v.(type) {
+	case json.Number:
+		i, err := strconv.ParseInt(string(t), 10, 64)
+		if err == nil {
+			return i, nil
+		}
+
+		f, err := strconv.ParseFloat(string(t), 64)
+		if err != nil {
+			return nil, err
+		}
+
+		// An integer in scientific notation, such as 1e3, is still an integer if it fits
+		fi, fd := math.Modf(f)
+		if fd == 0 && fi >= math.MinInt64 && fi < math.MaxInt64 {
+			return int64(fi), nil
+		}
+
+		return f, nil
+
+	case map[string]any:
+		for k, e := range t {
+			e, err := intOrFloatNumbers(e)
+			if err != nil {
+				return nil, err
+			}
+
+			t[k] = e
+		}
+
+		return t, nil
+
+	case []any:
+		for i, e := range t {
+			e, err := intOrFloatNumbers(e)
+			if err != nil {
+				return nil, err
+			}
+
+			t[i] = e
+		}
+
+		return t, nil
+
+	default:
+		return v, nil
+	}
 }
 
 func verifyAud(aud []string, cmp string, required bool) bool {

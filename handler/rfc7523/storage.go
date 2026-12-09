@@ -8,17 +8,17 @@ import (
 	"context"
 	"time"
 
-	"github.com/go-jose/go-jose/v4"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 )
 
 // RFC7523KeyStorage holds information needed to validate jwt assertion in authorization grants.
 type RFC7523KeyStorage interface {
 	// GetPublicKey returns public key, issued by 'issuer', and assigned for subject. Public key is used to check
 	// signature of jwt assertion in authorization grants.
-	GetPublicKey(ctx context.Context, issuer string, subject string, keyId string) (*jose.JSONWebKey, error)
+	GetPublicKey(ctx context.Context, issuer string, subject string, keyId string) (jwk.Key, error)
 
 	// GetPublicKeys returns public key, set issued by 'issuer', and assigned for subject.
-	GetPublicKeys(ctx context.Context, issuer string, subject string) (*jose.JSONWebKeySet, error)
+	GetPublicKeys(ctx context.Context, issuer string, subject string) (jwk.Set, error)
 
 	// GetPublicKeyScopes returns assigned scope for assertion, identified by public key, issued by 'issuer'.
 	GetPublicKeyScopes(ctx context.Context, issuer string, subject string, keyId string) ([]string, error)

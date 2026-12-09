@@ -5,7 +5,7 @@
 package fosite
 
 import (
-	"github.com/go-jose/go-jose/v4"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 )
 
 // Client represents a client or an app.
@@ -53,7 +53,7 @@ type OpenIDConnectClient interface {
 	GetRequestURIs() []string
 
 	// GetJSONWebKeys returns the JSON Web Key Set containing the public key used by the client to authenticate.
-	GetJSONWebKeys() *jose.JSONWebKeySet
+	GetJSONWebKeys() jwk.Set
 
 	// GetJSONWebKeys returns the URL for lookup of JSON Web Key Set containing the
 	// public key used by the client to authenticate.
@@ -93,12 +93,12 @@ type DefaultClient struct {
 
 type DefaultOpenIDConnectClient struct {
 	*DefaultClient
-	JSONWebKeysURI                    string              `json:"jwks_uri"`
-	JSONWebKeys                       *jose.JSONWebKeySet `json:"jwks"`
-	TokenEndpointAuthMethod           string              `json:"token_endpoint_auth_method"`
-	RequestURIs                       []string            `json:"request_uris"`
-	RequestObjectSigningAlgorithm     string              `json:"request_object_signing_alg"`
-	TokenEndpointAuthSigningAlgorithm string              `json:"token_endpoint_auth_signing_alg"`
+	JSONWebKeysURI                    string   `json:"jwks_uri"`
+	JSONWebKeys                       jwk.Set  `json:"jwks"`
+	TokenEndpointAuthMethod           string   `json:"token_endpoint_auth_method"`
+	RequestURIs                       []string `json:"request_uris"`
+	RequestObjectSigningAlgorithm     string   `json:"request_object_signing_alg"`
+	TokenEndpointAuthSigningAlgorithm string   `json:"token_endpoint_auth_signing_alg"`
 }
 
 type DefaultResponseModeClient struct {
@@ -162,7 +162,7 @@ func (c *DefaultOpenIDConnectClient) GetJSONWebKeysURI() string {
 	return c.JSONWebKeysURI
 }
 
-func (c *DefaultOpenIDConnectClient) GetJSONWebKeys() *jose.JSONWebKeySet {
+func (c *DefaultOpenIDConnectClient) GetJSONWebKeys() jwk.Set {
 	return c.JSONWebKeys
 }
 

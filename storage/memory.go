@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 
 	"github.com/pocket-id/fosite"
 	"github.com/pocket-id/fosite/handler/oauth2"
@@ -38,7 +38,7 @@ type SubjectPublicKeys struct {
 }
 
 type PublicKeyScopes struct {
-	Key    *jose.JSONWebKey
+	Key    jwk.Key
 	Scopes []string
 }
 
@@ -483,7 +483,7 @@ func (s *MemoryStore) RevokeAccessToken(ctx context.Context, requestID string) e
 	return nil
 }
 
-func (s *MemoryStore) GetPublicKey(ctx context.Context, issuer string, subject string, keyId string) (*jose.JSONWebKey, error) {
+func (s *MemoryStore) GetPublicKey(ctx context.Context, issuer string, subject string, keyId string) (jwk.Key, error) {
 	s.issuerPublicKeysMutex.RLock()
 	defer s.issuerPublicKeysMutex.RUnlock()
 
@@ -498,22 +498,28 @@ func (s *MemoryStore) GetPublicKey(ctx context.Context, issuer string, subject s
 	return nil, fosite.ErrNotFound
 }
 
-func (s *MemoryStore) GetPublicKeys(ctx context.Context, issuer string, subject string) (*jose.JSONWebKeySet, error) {
+func (s *MemoryStore) GetPublicKeys(ctx context.Context, issuer string, subject string) (jwk.Set, error) {
 	s.issuerPublicKeysMutex.RLock()
 	defer s.issuerPublicKeysMutex.RUnlock()
 
-	if issuerKeys, ok := s.IssuerPublicKeys[issuer]; ok {
-		if subKeys, ok := issuerKeys.KeysBySub[subject]; ok {
+	var err error
+	issuerKeys, ok := s.IssuerPublicKeys[issuer]
+	if ok {
+		subKeys, ok := issuerKeys.KeysBySub[subject]
+		if ok {
 			if len(subKeys.Keys) == 0 {
 				return nil, fosite.ErrNotFound
 			}
 
-			keys := make([]jose.JSONWebKey, 0, len(subKeys.Keys))
+			keys := jwk.NewSet()
 			for _, keyScopes := range subKeys.Keys {
-				keys = append(keys, *keyScopes.Key)
+				err = keys.AddKey(keyScopes.Key)
+				if err != nil {
+					return nil, err
+				}
 			}
 
-			return &jose.JSONWebKeySet{Keys: keys}, nil
+			return keys, nil
 		}
 	}
 

@@ -8,51 +8,54 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"reflect"
 
-	"github.com/go-jose/go-jose/v4"
-	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jws"
+	"github.com/pkg/errors"
 
 	"github.com/ory/x/errorsx"
 )
 
 // Token represets a JWT Token
-// This token provide an adaptation to
-// transit from [jwt-go](https://github.com/dgrijalva/jwt-go)
-// to [go-jose](https://github.com/square/go-jose)
-// It provides method signatures compatible with jwt-go but implemented
-// using go-json
+// It provides method signatures compatible with jwt-go, implemented with jwx
 type Token struct {
-	Header map[string]interface{} // The first segment of the token
-	Claims MapClaims              // The second segment of the token
-	Method jose.SignatureAlgorithm
+	Header map[string]any // The first segment of the token
+	Claims MapClaims      // The second segment of the token
+	Method jwa.SignatureAlgorithm
 	valid  bool
 }
 
+// SigningMethodNone is the "none" algorithm of unsigned tokens
+var SigningMethodNone = jwa.NoSignature()
+
 const (
-	SigningMethodNone = jose.SignatureAlgorithm("none")
 	// This key should be use to correctly sign and verify alg:none JWT tokens
 	UnsafeAllowNoneSignatureType unsafeNoneMagicConstant = "none signing method allowed"
 
-	JWTHeaderType      = jose.HeaderKey("typ")
+	JWTHeaderType      = "typ"
 	JWTHeaderTypeValue = "JWT"
 )
 
 type unsafeNoneMagicConstant string
 
-// SupportedSignatureAlgorithms is the list of signature algorithms accepted when parsing
-// a JWT. go-jose v4 requires an explicit allowlist at parse time
-// Listing "none" here is NOT the classic alg-none vulnerability: this list only controls
+// IsSupportedSignatureAlgorithm reports whether alg is accepted when parsing a JWT
+// Listing SigningMethodNone here is NOT the classic alg-none vulnerability: this check only controls
 // which tokens can be decoded, not which are trusted. Signature verification happens
-// afterwards in ParseWithClaims
-var SupportedSignatureAlgorithms = []jose.SignatureAlgorithm{
-	jose.RS256, jose.RS384, jose.RS512,
-	jose.ES256, jose.ES384, jose.ES512,
-	jose.PS256, jose.PS384, jose.PS512,
-	jose.HS256, jose.HS384, jose.HS512,
-	jose.EdDSA,
-	jose.MLDSA44, jose.MLDSA65, jose.MLDSA87,
-	SigningMethodNone,
+// afterwards in ParseWithClaims, which accepts "none" only for the UnsafeAllowNoneSignatureType key
+func IsSupportedSignatureAlgorithm(alg jwa.SignatureAlgorithm) bool {
+	switch alg {
+	case jwa.RS256(), jwa.RS384(), jwa.RS512(),
+		jwa.ES256(), jwa.ES384(), jwa.ES512(),
+		jwa.PS256(), jwa.PS384(), jwa.PS512(),
+		jwa.HS256(), jwa.HS384(), jwa.HS512(),
+		jwa.EdDSA(), jwa.EdDSAEd25519(),
+		jwa.MLDSA44(), jwa.MLDSA65(), jwa.MLDSA87(),
+		SigningMethodNone:
+		return true
+	default:
+		return false
+	}
 }
 
 // Valid informs if the token was verified against a given verification key
@@ -62,7 +65,7 @@ func (t *Token) Valid() bool {
 }
 
 // Claims is a port from https://github.com/dgrijalva/jwt-go/blob/master/claims.go
-// including its validation methods, which are not available in go-jose library
+// including its validation methods
 //
 // > For a type to be a Claims object, it must just have a Valid method that determines
 // if the token is invalid for any supported reason
@@ -71,104 +74,155 @@ type Claims interface {
 }
 
 // NewWithClaims creates an unverified Token with the given claims and signing method
-func NewWithClaims(method jose.SignatureAlgorithm, claims MapClaims) *Token {
+func NewWithClaims(method jwa.SignatureAlgorithm, claims MapClaims) *Token {
 	return &Token{
 		Claims: claims,
 		Method: method,
-		Header: map[string]interface{}{},
+		Header: map[string]any{},
 	}
 }
 
-func (t *Token) toJoseHeader() map[jose.HeaderKey]interface{} {
-	h := map[jose.HeaderKey]interface{}{
-		JWTHeaderType: JWTHeaderTypeValue,
-	}
+// protectedHeaders returns the token's headers for signing, with "typ" defaulting to JWT
+// The signing algorithm, and the key ID of a JSON Web Key, are set by the signer
+func (t *Token) protectedHeaders() (jws.Headers, error) {
+	h := make(map[string]any, len(t.Header)+1)
+	h[JWTHeaderType] = JWTHeaderTypeValue
 	for k, v := range t.Header {
-		h[jose.HeaderKey(k)] = v
+		if k == "alg" {
+			continue
+		}
+		h[k] = v
 	}
-	return h
+
+	// Decoding the headers from JSON gives registered headers, such as "jwk" or "x5c", the types jwx expects
+	encoded, err := json.Marshal(h)
+	if err != nil {
+		return nil, errorsx.WithStack(err)
+	}
+
+	headers := jws.NewHeaders()
+	err = json.Unmarshal(encoded, headers)
+	if err != nil {
+		return nil, errorsx.WithStack(err)
+	}
+
+	return headers, nil
 }
 
 // SignedString provides a compatible `jwt-go` Token.SignedString method
 //
 // > Get the complete, signed token
-func (t *Token) SignedString(k interface{}) (rawToken string, err error) {
-	if _, ok := k.(unsafeNoneMagicConstant); ok {
-		rawToken, err = unsignedToken(t)
-		return
-
-	}
-	var signer jose.Signer
-	key := jose.SigningKey{
-		Algorithm: t.Method,
-		Key:       k,
-	}
-	opts := &jose.SignerOptions{ExtraHeaders: t.toJoseHeader()}
-	signer, err = jose.NewSigner(key, opts)
-	if err != nil {
-		err = errorsx.WithStack(err)
-		return
+func (t *Token) SignedString(k any) (rawToken string, err error) {
+	if isUnsafeNoneKey(k) {
+		return unsignedToken(t)
 	}
 
-	// A explicit conversion from type alias MapClaims
-	// to map[string]interface{} is required because the
-	// go-jose Serialize() only support explicit maps
-	// as claims or structs but not type aliases from maps.
-	claims := map[string]interface{}(t.Claims)
-	rawToken, err = jwt.Signed(signer).Claims(claims).Serialize()
-	if err != nil {
-		err = &ValidationError{Errors: ValidationErrorClaimsInvalid, Inner: err}
-		return
+	if t.Method == SigningMethodNone {
+		return "", errors.New("the none signing method needs the UnsafeAllowNoneSignatureType key")
 	}
-	return
+
+	if !KeySupportsAlgorithm(k, t.Method) {
+		return "", errors.Errorf("signing algorithm %q is not allowed for key type %T", t.Method, k)
+	}
+
+	headers, err := t.protectedHeaders()
+	if err != nil {
+		return "", err
+	}
+
+	// An explicit conversion from type alias MapClaims to map[string]any
+	// keeps the claims from being encoded through MapClaims' own methods
+	payload, err := json.Marshal(map[string]any(t.Claims))
+	if err != nil {
+		return "", &ValidationError{Errors: ValidationErrorClaimsInvalid, Inner: err}
+	}
+
+	signed, err := jws.Sign(payload, jws.WithKey(t.Method, k, jws.WithProtectedHeaders(headers)), jws.WithStrictECDSA(true))
+	if err != nil {
+		return "", errorsx.WithStack(err)
+	}
+
+	return string(signed), nil
 }
 
 func unsignedToken(t *Token) (string, error) {
 	t.Header["alg"] = "none"
-	if _, ok := t.Header[string(JWTHeaderType)]; !ok {
-		t.Header[string(JWTHeaderType)] = JWTHeaderTypeValue
+	_, ok := t.Header[JWTHeaderType]
+	if !ok {
+		t.Header[JWTHeaderType] = JWTHeaderTypeValue
 	}
+
 	hbytes, err := json.Marshal(&t.Header)
 	if err != nil {
 		return "", errorsx.WithStack(err)
 	}
+
 	bbytes, err := json.Marshal(&t.Claims)
 	if err != nil {
 		return "", errorsx.WithStack(err)
 	}
+
 	h := base64.RawURLEncoding.EncodeToString(hbytes)
 	b := base64.RawURLEncoding.EncodeToString(bbytes)
-	return fmt.Sprintf("%v.%v.", h, b), nil
+	return h + "." + b + ".", nil
 }
 
-func newToken(parsedToken *jwt.JSONWebToken, claims MapClaims) (*Token, error) {
-	token := &Token{Claims: claims}
-	if len(parsedToken.Headers) != 1 {
-		return nil, &ValidationError{text: fmt.Sprintf("only one header supported, got %v", len(parsedToken.Headers)), Errors: ValidationErrorMalformed}
+// isUnsafeNoneKey reports whether a key allows the none signing method
+func isUnsafeNoneKey(k any) bool {
+	switch k.(type) {
+	case unsafeNoneMagicConstant, *unsafeNoneMagicConstant:
+		return true
+	default:
+		return false
+	}
+}
+
+// parseCompact parses a compact JWS with one of the supported algorithms, without verifying it
+func parseCompact(rawToken string) (*jws.Message, jwa.SignatureAlgorithm, error) {
+	msg, err := jws.Parse([]byte(rawToken), jws.WithCompact())
+	if err != nil {
+		return nil, jwa.EmptySignatureAlgorithm(), err
 	}
 
-	// copy headers
-	h := parsedToken.Headers[0]
-	token.Header = map[string]interface{}{
-		"alg": h.Algorithm,
-	}
-	if h.KeyID != "" {
-		token.Header["kid"] = h.KeyID
-	}
-	for k, v := range h.ExtraHeaders {
-		token.Header[string(k)] = v
+	signatures := msg.Signatures()
+	if len(signatures) != 1 {
+		return nil, jwa.EmptySignatureAlgorithm(), errors.Errorf("only one signature supported, got %d", len(signatures))
 	}
 
-	token.Method = jose.SignatureAlgorithm(h.Algorithm)
+	alg, ok := signatures[0].ProtectedHeaders().Algorithm()
+	if !ok {
+		return nil, jwa.EmptySignatureAlgorithm(), errors.New(`the token has no "alg" header`)
+	}
 
-	return token, nil
+	if !IsSupportedSignatureAlgorithm(alg) {
+		return nil, jwa.EmptySignatureAlgorithm(), errors.Errorf("unexpected signature algorithm %q", alg)
+	}
+
+	return msg, alg, nil
+}
+
+// headerMap returns the protected headers of a parsed token as a map
+func headerMap(msg *jws.Message) (map[string]any, error) {
+	encoded, err := json.Marshal(msg.Signatures()[0].ProtectedHeaders())
+	if err != nil {
+		return nil, err
+	}
+
+	header := map[string]any{}
+	err = MapClaims(header).UnmarshalJSON(encoded)
+	if err != nil {
+		return nil, err
+	}
+
+	return header, nil
 }
 
 // Parse methods use this callback function to supply
 // the key for verification.  The function receives the parsed,
 // but unverified Token.  This allows you to use properties in the
 // Header of the token (such as `kid`) to identify which key to use.
-type Keyfunc func(*Token) (interface{}, error)
+// The key may be a raw public or symmetric key, a jwk.Key, or a jwk.Set from which the key with the token's key ID and algorithm verifies it
+type Keyfunc func(*Token) (any, error)
 
 func Parse(tokenString string, keyFunc Keyfunc) (*Token, error) {
 	return ParseWithClaims(tokenString, MapClaims{}, keyFunc)
@@ -179,26 +233,34 @@ func Parse(tokenString string, keyFunc Keyfunc) (*Token, error) {
 // If everything is kosher, err will be nil
 func ParseWithClaims(rawToken string, claims MapClaims, keyFunc Keyfunc) (*Token, error) {
 	// Parse the token.
-	parsedToken, err := jwt.ParseSigned(rawToken, SupportedSignatureAlgorithms)
+	msg, alg, err := parseCompact(rawToken)
+	if err != nil {
+		return &Token{}, &ValidationError{Errors: ValidationErrorMalformed, text: err.Error()}
+	}
+
+	header, err := headerMap(msg)
 	if err != nil {
 		return &Token{}, &ValidationError{Errors: ValidationErrorMalformed, text: err.Error()}
 	}
 
 	// fill unverified claims
-	// This conversion is required because go-jose supports
-	// only marshalling structs or maps but not alias types from maps
-	//
 	// The KeyFunc(*Token) function requires the claims to be set into the
-	// Token, that is an unverified token, therefore an UnsafeClaimsWithoutVerification is done first
-	// then with the returned key, the claims gets verified.
-	if err := parsedToken.UnsafeClaimsWithoutVerification(&claims); err != nil {
+	// Token, that is an unverified token, therefore the claims are decoded first
+	// then with the returned key, the signature gets verified.
+	if claims == nil {
+		claims = MapClaims{}
+	}
+
+	err = json.Unmarshal(msg.Payload(), &claims)
+	if err != nil {
 		return nil, &ValidationError{Errors: ValidationErrorClaimsInvalid, text: err.Error()}
 	}
 
-	// creates an usafe token
-	token, err := newToken(parsedToken, claims)
-	if err != nil {
-		return nil, err
+	// creates an unsafe token
+	token := &Token{
+		Header: header,
+		Claims: claims,
+		Method: alg,
 	}
 
 	if keyFunc == nil {
@@ -215,21 +277,17 @@ func ParseWithClaims(rawToken string, claims MapClaims, keyFunc Keyfunc) (*Token
 		}
 		return token, &ValidationError{Errors: ValidationErrorUnverifiable, Inner: err}
 	}
+
 	if verificationKey == nil {
 		return token, &ValidationError{Errors: ValidationErrorSignatureInvalid, text: "keyfunc returned a nil verification key"}
 	}
-	// To verify signature go-jose requires a pointer to
-	// public key instead of the public key value.
-	// The pointer values provides that pointer.
-	// E.g. transform rsa.PublicKey -> *rsa.PublicKey
-	verificationKey = pointer(verificationKey)
 
 	// verify signature with returned key
-	_, validNoneKey := verificationKey.(*unsafeNoneMagicConstant)
-	isSignedToken := !(token.Method == SigningMethodNone && validNoneKey)
+	isSignedToken := !(token.Method == SigningMethodNone && isUnsafeNoneKey(verificationKey))
 	if isSignedToken {
-		if err := parsedToken.Claims(verificationKey, &claims); err != nil {
-			return token, &ValidationError{Errors: ValidationErrorSignatureInvalid, text: err.Error()}
+		err = verifySignature(rawToken, token, verificationKey)
+		if err != nil {
+			return token, err
 		}
 	}
 
@@ -248,13 +306,33 @@ func ParseWithClaims(rawToken string, claims MapClaims, keyFunc Keyfunc) (*Token
 	return token, nil
 }
 
-// if underline value of v is not a pointer
-// it creates a pointer of it and returns it
-func pointer(v interface{}) interface{} {
-	if reflect.ValueOf(v).Kind() != reflect.Pointer {
-		value := reflect.New(reflect.ValueOf(v).Type())
-		value.Elem().Set(reflect.ValueOf(v))
-		return value.Interface()
+// verifySignature checks the token's signature with a key its algorithm may use
+func verifySignature(rawToken string, token *Token, key any) error {
+	if token.Method == SigningMethodNone || isUnsafeNoneKey(key) {
+		return &ValidationError{Errors: ValidationErrorSignatureInvalid, text: "the none signing method needs the UnsafeAllowNoneSignatureType key"}
 	}
-	return v
+
+	set, ok := key.(jwk.Set)
+	if ok {
+		kid, _ := token.Header["kid"].(string)
+		k, ok := keyFromSet(set, kid, token.Method)
+		if !ok {
+			return &ValidationError{Errors: ValidationErrorUnverifiable, text: "no key for the token's key ID and algorithm"}
+		}
+		key = k
+	}
+
+	if !KeySupportsAlgorithm(key, token.Method) {
+		return &ValidationError{Errors: ValidationErrorSignatureInvalid, text: fmt.Sprintf("signature algorithm %q is not allowed for the verification key", token.Method)}
+	}
+
+	_, err := jws.Verify([]byte(rawToken),
+		jws.WithKey(token.Method, key),
+		jws.WithStrictECDSA(true),
+	)
+	if err != nil {
+		return &ValidationError{Errors: ValidationErrorSignatureInvalid, text: err.Error()}
+	}
+
+	return nil
 }

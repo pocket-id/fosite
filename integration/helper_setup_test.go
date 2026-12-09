@@ -14,7 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-jose/go-jose/v4"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 	goauth "golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 
@@ -137,6 +138,28 @@ var accessTokenLifespan = time.Hour
 
 var authCodeLifespan = time.Minute
 
+// mustPublicJWK imports a public key as a JSON Web Key for signatures with an algorithm, under a key ID
+func mustPublicJWK(key crypto.PublicKey, keyID string, alg jwa.SignatureAlgorithm) jwk.Key {
+	k, err := jwk.Import[jwk.Key](key)
+	if err != nil {
+		panic(err)
+	}
+
+	tc := map[string]any{
+		jwk.KeyIDKey:     keyID,
+		jwk.AlgorithmKey: alg,
+		jwk.KeyUsageKey:  "sig",
+	}
+	for name, value := range tc {
+		err = k.Set(name, value)
+		if err != nil {
+			panic(err)
+		}
+	}
+
+	return k
+}
+
 func createIssuerPublicKey(issuer, subject, keyID string, key crypto.PublicKey, scopes []string) storage.IssuerPublicKeys {
 	return storage.IssuerPublicKeys{
 		Issuer: issuer,
@@ -145,12 +168,7 @@ func createIssuerPublicKey(issuer, subject, keyID string, key crypto.PublicKey, 
 				Subject: subject,
 				Keys: map[string]storage.PublicKeyScopes{
 					keyID: {
-						Key: &jose.JSONWebKey{
-							Key:       key,
-							Algorithm: string(jose.RS256),
-							Use:       "sig",
-							KeyID:     keyID,
-						},
+						Key:    mustPublicJWK(key, keyID, jwa.RS256()),
 						Scopes: scopes,
 					},
 				},

@@ -16,8 +16,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/go-jose/go-jose/v4"
 	"github.com/hashicorp/go-retryablehttp"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 )
 
 // ErrCIMDTemporarilyUnavailable marks a metadata document that could not be retrieved for a reason that may pass, such as a network error or a timeout
@@ -109,7 +109,7 @@ type ClientMetadataDocument struct {
 	TOSURI                            string                     `json:"tos_uri"`
 	PolicyURI                         string                     `json:"policy_uri"`
 	JWKSURI                           string                     `json:"jwks_uri"`
-	JWKS                              *jose.JSONWebKeySet        `json:"jwks"`
+	JWKS                              jwk.Set                    `json:"jwks"`
 	SoftwareID                        string                     `json:"software_id"`
 	SoftwareVersion                   string                     `json:"software_version"`
 	SoftwareStatement                 string                     `json:"software_statement"`
@@ -128,9 +128,31 @@ type ClientMetadataDocument struct {
 func (d *ClientMetadataDocument) UnmarshalJSON(data []byte) error {
 	type documentAlias ClientMetadataDocument
 
-	var decoded documentAlias
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	var decoded struct {
+		documentAlias
+		JWKS json.RawMessage `json:"jwks"`
+	}
+	err := json.Unmarshal(data, &decoded)
+	if err != nil {
 		return err
+	}
+
+	var keys jwk.Set
+	if len(decoded.JWKS) > 0 && !bytes.Equal(decoded.JWKS, []byte("null")) {
+		// jwk.Parse also accepts a single key, but the member holds a JSON Web Key Set
+		var probe struct {
+			Keys json.RawMessage `json:"keys"`
+		}
+
+		err = json.Unmarshal(decoded.JWKS, &probe)
+		if err != nil || len(probe.Keys) == 0 {
+			return errors.New("invalid jwks in client metadata document: it must be a JSON Web Key Set")
+		}
+
+		keys, err = jwk.Parse(decoded.JWKS)
+		if err != nil {
+			return fmt.Errorf("invalid jwks in client metadata document: %w", err)
+		}
 	}
 
 	var additional map[string]json.RawMessage
@@ -144,7 +166,8 @@ func (d *ClientMetadataDocument) UnmarshalJSON(data []byte) error {
 		additional = nil
 	}
 
-	*d = ClientMetadataDocument(decoded)
+	*d = ClientMetadataDocument(decoded.documentAlias)
+	d.JWKS = keys
 	d.AdditionalMetadata = additional
 	return nil
 }
@@ -222,8 +245,9 @@ func (d *ClientMetadataDocument) Validate(clientID string) error {
 		return errors.New("client metadata document must not contain both jwks and jwks_uri")
 	}
 	if d.JWKS != nil {
-		for i := range d.JWKS.Keys {
-			if !d.JWKS.Keys[i].IsPublic() {
+		for _, k := range d.JWKS.All() {
+			// A symmetric key, and a key of a type that couldn't be parsed, isn't known to be public
+			if !isPublicJWK(k) {
 				return errors.New("client metadata document must not contain private key material")
 			}
 		}
@@ -286,7 +310,7 @@ type CIMDSecureFetcher interface {
 
 // CIMDJWKSResolver resolves keys referenced by a metadata client through its guarded fetcher.
 type CIMDJWKSResolver interface {
-	ResolveCIMDJSONWebKeys(context.Context, bool) (*jose.JSONWebKeySet, error)
+	ResolveCIMDJSONWebKeys(context.Context, bool) (jwk.Set, error)
 }
 
 // NewCIMDClient projects protocol-defined client metadata into Fosite's standard client interfaces.
@@ -346,7 +370,7 @@ func (c *CIMDClient) GetClientMetadataDocument() *ClientMetadataDocument {
 }
 
 // ResolveCIMDJSONWebKeys resolves the client's remote keys through the SSRF-guarded CIMD transport.
-func (c *CIMDClient) ResolveCIMDJSONWebKeys(ctx context.Context, ignoreCache bool) (*jose.JSONWebKeySet, error) {
+func (c *CIMDClient) ResolveCIMDJSONWebKeys(ctx context.Context, ignoreCache bool) (jwk.Set, error) {
 	if c.JSONWebKeysURI == "" {
 		return nil, errors.New("CIMD client has no jwks_uri")
 	}

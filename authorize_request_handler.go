@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-jose/go-jose/v4"
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/pkg/errors"
 	"go.opentelemetry.io/otel/attribute"
@@ -160,31 +159,16 @@ func (f *Fosite) authorizeRequestParametersFromOpenIDConnectRequest(ctx context.
 			return nil, errorsx.WithStack(ErrInvalidRequestObject.WithHintf("The request object is signed with algorithm '%s', but the OAuth 2.0 Client does not have any JSON Web Keys registered.", alg))
 		}
 
-		switch t.Method {
-		case jose.RS256, jose.RS384, jose.RS512:
-			key, err := f.findClientPublicJWK(ctx, oidcClient, t, true)
-			if err != nil {
-				return nil, wrapSigningKeyFailure(
-					ErrInvalidRequestObject.WithHint("Unable to retrieve RSA signing key from OAuth 2.0 Client."), err)
-			}
-			return key, nil
-		case jose.ES256, jose.ES384, jose.ES512:
-			key, err := f.findClientPublicJWK(ctx, oidcClient, t, false)
-			if err != nil {
-				return nil, wrapSigningKeyFailure(
-					ErrInvalidRequestObject.WithHint("Unable to retrieve ECDSA signing key from OAuth 2.0 Client."), err)
-			}
-			return key, nil
-		case jose.PS256, jose.PS384, jose.PS512:
-			key, err := f.findClientPublicJWK(ctx, oidcClient, t, true)
-			if err != nil {
-				return nil, wrapSigningKeyFailure(
-					ErrInvalidRequestObject.WithHint("Unable to retrieve RSA signing key from OAuth 2.0 Client."), err)
-			}
-			return key, nil
-		default:
+		// RSA, ECDSA, EdDSA and ML-DSA request objects verify with a public key from the client's key set
+		if !isPublicKeySignatureAlgorithm(t.Method) {
 			return nil, errorsx.WithStack(ErrInvalidRequestObject.WithHintf("This request object uses unsupported signing algorithm '%s'.", t.Header["alg"]))
 		}
+		key, err := f.findClientPublicJWK(ctx, oidcClient, t)
+		if err != nil {
+			return nil, wrapSigningKeyFailure(
+				ErrInvalidRequestObject.WithHintf("Unable to retrieve %s signing key from OAuth 2.0 Client.", keyTypeName(t.Method)), err)
+		}
+		return key, nil
 	})
 	if err != nil {
 		var e *jwt.ValidationError
