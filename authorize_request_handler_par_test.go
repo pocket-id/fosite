@@ -48,6 +48,7 @@ func TestNewAuthorizeRequestChecksPushedRequestAgainstTheCurrentClient(t *testin
 		redirectURI   string
 		scope         []string
 		responseTypes []string
+		ignoreUnknown bool
 		expected      error
 	}{
 		{
@@ -74,6 +75,14 @@ func TestNewAuthorizeRequestChecksPushedRequestAgainstTheCurrentClient(t *testin
 			expected:      ErrInvalidScope,
 		},
 		{
+			name:          "a scope was removed and unknown scopes are ignored",
+			current:       &DefaultClient{ID: "client", RedirectURIs: []string{"https://client.example/kept"}, Scopes: []string{"read"}, ResponseTypes: []string{"code", "token"}},
+			redirectURI:   "https://client.example/kept",
+			scope:         []string{"read", "write"},
+			responseTypes: []string{"code"},
+			ignoreUnknown: true,
+		},
+		{
 			name:          "a response type was removed",
 			current:       &DefaultClient{ID: "client", RedirectURIs: []string{"https://client.example/kept"}, Scopes: []string{"read"}, ResponseTypes: []string{"code"}},
 			redirectURI:   "https://client.example/kept",
@@ -94,13 +103,14 @@ func TestNewAuthorizeRequestChecksPushedRequestAgainstTheCurrentClient(t *testin
 			if tc.current != nil {
 				store.Clients[pushedClient.ID] = tc.current
 			}
-			provider := &Fosite{Store: store, Config: &Config{ScopeStrategy: ExactScopeStrategy}}
+			provider := &Fosite{Store: store, Config: &Config{ScopeStrategy: ExactScopeStrategy, IgnoreUnknownScopes: tc.ignoreUnknown}}
 			pushedRequest(t, store, pushedClient, tc.redirectURI, tc.scope, tc.responseTypes)
 
 			r := &http.Request{Form: url.Values{"client_id": {pushedClient.ID}, "request_uri": {parTestRequestURI}}}
-			_, err := provider.NewAuthorizeRequest(t.Context(), r)
+			ar, err := provider.NewAuthorizeRequest(t.Context(), r)
 			if tc.expected == nil {
 				require.NoError(t, err)
+				assert.Subset(t, tc.current.GetScopes(), []string(ar.GetRequestedScopes()))
 			} else {
 				require.ErrorIs(t, err, tc.expected)
 			}

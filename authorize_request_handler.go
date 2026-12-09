@@ -419,21 +419,23 @@ func (f *Fosite) authorizeRequestFromPAR(ctx context.Context, r *http.Request, r
 		return false, errorsx.WithStack(ErrInvalidRequestURI.WithHint("Invalid PAR session").WithWrap(err).WithDebug(err.Error()))
 	}
 
-	// hydrate the request object
-	request.Merge(parRequest)
-	request.RedirectURI = parRequest.GetRedirectURI()
-	request.ResponseTypes = parRequest.GetResponseTypes()
-	request.State = parRequest.GetState()
-	request.ResponseMode = parRequest.GetResponseMode()
-
 	if err := storage.PARStorage().DeletePARSession(ctx, requestURI); err != nil {
 		return false, errorsx.WithStack(ErrServerError.WithWrap(err).WithDebug(err.Error()))
 	}
 
-	// validate the clients match
-	if clientID != request.GetClient().GetID() {
+	// Compare the clients before hydrating, so this error is never redirected to the redirect URI of the pushed request
+	if clientID != parRequest.GetClient().GetID() {
 		return false, errorsx.WithStack(ErrInvalidRequest.WithHint("The 'client_id' must match the one sent in the pushed authorization request."))
 	}
+
+	// Hydrate the request but keep the client as it is now, since the pushed request carries the client as it was when it was pushed
+	client := request.Client
+	request.Merge(parRequest)
+	request.Client = client
+	request.RedirectURI = parRequest.GetRedirectURI()
+	request.ResponseTypes = parRequest.GetResponseTypes()
+	request.State = parRequest.GetState()
+	request.ResponseMode = parRequest.GetResponseMode()
 
 	return true, nil
 }
@@ -485,37 +487,32 @@ func (f *Fosite) newAuthorizeRequest(ctx context.Context, r *http.Request, isPAR
 	// Save state to the request to be returned in error conditions (https://github.com/ory/hydra/issues/1642)
 	request.State = request.Form.Get("state")
 
+	client, err := f.resolveClient(ctx, request.GetRequestForm().Get("client_id"))
+	if err != nil {
+		if errors.Is(err, ErrCIMDTemporarilyUnavailable) {
+			return request, errorsx.WithStack(clientLookupError(err))
+		}
+		hint := "The requested OAuth 2.0 Client does not exist."
+		if errors.Is(err, errCIMDNoStoreUnsupported) {
+			hint = "The client metadata document uses Cache-Control: no-store, but this authorization server requires metadata caching. Allow the document to be cached and try again."
+		}
+		return request, errorsx.WithStack(ErrInvalidClient.WithHint(hint).WithWrap(err).WithDebug(err.Error()))
+	}
+	request.Client = client
+
 	// Check if this is a continuation from a pushed authorization request
 	if !isPARRequest {
 		if isPAR, err := f.authorizeRequestFromPAR(ctx, r, request); err != nil {
-			// The request may already carry the redirect URI of the pushed request, validated against the client
-			// as it was when it was pushed, not as it is now: never redirect an error to it.
-			request.RedirectURI = nil
 			return request, err
 		} else if isPAR {
-			// The pushed request carries the client as it was when the request was pushed. The client may have
-			// dropped the redirect URI, a scope or a response type since then, or may be gone: check the request
-			// against the client as it is now, and continue with that one.
-			pushedClientID := request.GetClient().GetID()
-			client, err := f.resolveClient(ctx, pushedClientID)
-			if err != nil {
-				// RFC 6749 4.1.2.1: with an invalid client the user agent MUST NOT be redirected. The redirect URI
-				// belongs to the client as it was pushed, so it is dropped and the error is written as JSON.
-				request.RedirectURI = nil
-				if errors.Is(err, ErrCIMDTemporarilyUnavailable) {
-					return request, errorsx.WithStack(clientLookupError(err))
-				}
-				return request, errorsx.WithStack(ErrInvalidClient.WithHint("The OAuth 2.0 Client of the pushed authorization request does not exist.").WithWrap(err).WithDebug(err.Error()))
-			}
-			if client == nil || client.GetID() != pushedClientID {
-				request.RedirectURI = nil
-				return request, errorsx.WithStack(ErrInvalidClient.WithHint("The OAuth 2.0 Client of the pushed authorization request does not exist."))
-			}
-			request.Client = client
-
-			// The client may have dropped the redirect URI since the request was pushed
+			// The client may have dropped the redirect URI, a scope or a response type since the request was pushed
 			if !request.IsRedirectURIValid() {
 				return request, errorsx.WithStack(ErrInvalidRequest.WithHint("The 'redirect_uri' of the pushed authorization request is no longer registered for the OAuth 2.0 Client."))
+			}
+
+			if f.Config.GetIgnoreUnknownScopes(ctx) {
+				scopes, _ := FilterRequestedScopes(f.Config.GetScopeStrategy(ctx), request.Client, request.GetRequestedScopes(), true)
+				request.SetRequestedScopes(scopes)
 			}
 
 			if err := f.validateAuthorizeScope(ctx, r, request); err != nil {
@@ -532,19 +529,6 @@ func (f *Fosite) newAuthorizeRequest(ctx context.Context, r *http.Request, isPAR
 			return request, errorsx.WithStack(ErrInvalidRequest.WithHint("Pushed Authorization Requests are enforced but no such request was sent."))
 		}
 	}
-
-	client, err := f.resolveClient(ctx, request.GetRequestForm().Get("client_id"))
-	if err != nil {
-		if errors.Is(err, ErrCIMDTemporarilyUnavailable) {
-			return request, errorsx.WithStack(clientLookupError(err))
-		}
-		hint := "The requested OAuth 2.0 Client does not exist."
-		if errors.Is(err, errCIMDNoStoreUnsupported) {
-			hint = "The client metadata document uses Cache-Control: no-store, but this authorization server requires metadata caching. Allow the document to be cached and try again."
-		}
-		return request, errorsx.WithStack(ErrInvalidClient.WithHint(hint).WithWrap(err).WithDebug(err.Error()))
-	}
-	request.Client = client
 
 	// Now that the base fields (state and client) are populated, we extract all the information
 	// from the request object or request object uri, if one is set.
