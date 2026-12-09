@@ -16,8 +16,8 @@ import (
 
 	"github.com/pocket-id/fosite/internal/gen"
 
-	"github.com/go-jose/go-jose/v4"
-	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jws"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,17 +25,17 @@ import (
 func TestUnsignedToken(t *testing.T) {
 	testCases := []struct {
 		name         string
-		jwtHeaders   map[string]interface{}
+		jwtHeaders   map[string]any
 		expectedType string
 	}{
 		{
 			name:         "set JWT as 'typ' when the the type is not specified in the headers",
-			jwtHeaders:   map[string]interface{}{},
+			jwtHeaders:   map[string]any{},
 			expectedType: "JWT",
 		},
 		{
 			name:         "'typ' set explicitly",
-			jwtHeaders:   map[string]interface{}{"typ": "at+jwt"},
+			jwtHeaders:   map[string]any{"typ": "at+jwt"},
 			expectedType: "at+jwt",
 		},
 	}
@@ -55,10 +55,11 @@ func TestUnsignedToken(t *testing.T) {
 			parts := strings.Split(rawToken, ".")
 			require.Len(t, parts, 3)
 			require.Empty(t, parts[2])
-			tk, err := jwt.ParseSigned(rawToken, SupportedSignatureAlgorithms)
+			msg, err := jws.Parse([]byte(rawToken), jws.WithCompact())
 			require.NoError(t, err)
-			require.Len(t, tk.Headers, 1)
-			require.Equal(t, tc.expectedType, tk.Headers[0].ExtraHeaders[jose.HeaderKey("typ")])
+			require.Len(t, msg.Signatures(), 1)
+			typ, _ := msg.Signatures()[0].ProtectedHeaders().Type()
+			require.Equal(t, tc.expectedType, typ)
 		})
 	}
 }
@@ -66,28 +67,30 @@ func TestUnsignedToken(t *testing.T) {
 func TestJWTHeaders(t *testing.T) {
 	testCases := []struct {
 		name         string
-		jwtHeaders   map[string]interface{}
+		jwtHeaders   map[string]any
 		expectedType string
 	}{
 		{
 			name:         "set JWT as 'typ' when the the type is not specified in the headers",
-			jwtHeaders:   map[string]interface{}{},
+			jwtHeaders:   map[string]any{},
 			expectedType: "JWT",
 		},
 		{
 			name:         "'typ' set explicitly",
-			jwtHeaders:   map[string]interface{}{"typ": "at+jwt"},
+			jwtHeaders:   map[string]any{"typ": "at+jwt"},
 			expectedType: "at+jwt",
 		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			rawToken := makeSampleTokenWithCustomHeaders(nil, jose.RS256, tc.jwtHeaders, gen.MustRSAKey())
-			tk, err := jwt.ParseSigned(rawToken, SupportedSignatureAlgorithms)
+			rawToken := makeSampleTokenWithCustomHeaders(nil, jwa.RS256(), tc.jwtHeaders, gen.MustRSAKey())
+			msg, err := jws.Parse([]byte(rawToken), jws.WithCompact())
 			require.NoError(t, err)
-			require.Len(t, tk.Headers, 1)
-			require.Equal(t, tk.Headers[0].Algorithm, "RS256")
-			require.Equal(t, tc.expectedType, tk.Headers[0].ExtraHeaders[jose.HeaderKey("typ")])
+			require.Len(t, msg.Signatures(), 1)
+			alg, _ := msg.Signatures()[0].ProtectedHeaders().Algorithm()
+			require.Equal(t, jwa.RS256(), alg)
+			typ, _ := msg.Signatures()[0].ProtectedHeaders().Type()
+			require.Equal(t, tc.expectedType, typ)
 		})
 	}
 }
@@ -95,22 +98,22 @@ func TestJWTHeaders(t *testing.T) {
 var (
 	errKeyFunc        error          = fmt.Errorf("error loading key")
 	jwtTestDefaultKey *rsa.PublicKey = parseRSAPublicKeyFromPEM(defaultPubKeyPEM)
-	defaultKeyFunc    Keyfunc        = func(t *Token) (interface{}, error) { return jwtTestDefaultKey, nil }
-	emptyKeyFunc      Keyfunc        = func(t *Token) (interface{}, error) { return nil, nil }
-	errorKeyFunc      Keyfunc        = func(t *Token) (interface{}, error) { return nil, errKeyFunc }
+	defaultKeyFunc    Keyfunc        = func(t *Token) (any, error) { return jwtTestDefaultKey, nil }
+	emptyKeyFunc      Keyfunc        = func(t *Token) (any, error) { return nil, nil }
+	errorKeyFunc      Keyfunc        = func(t *Token) (any, error) { return nil, errKeyFunc }
 	nilKeyFunc        Keyfunc        = nil
 )
 
 // Many test cases where taken from https://github.com/dgrijalva/jwt-go/blob/master/parser_test.go
-// Test cases related to json.Number where excluded because that is not supported by go-jose,
-// it is not used in fosite and therefore not supported.
+// Test cases related to json.Number where excluded because claims decode numbers as int64 or float64,
+// json.Number is not used in fosite and therefore not supported.
 func TestParser_Parse(t *testing.T) {
 	var (
 		defaultES256PrivateKey = gen.MustES256Key()
 		defaultSigningKey      = parseRSAPrivateKeyFromPEM(defaultPrivateKeyPEM)
-		publicECDSAKey         = func(*Token) (interface{}, error) { return &defaultES256PrivateKey.PublicKey, nil }
-		noneKey                = func(*Token) (interface{}, error) { return UnsafeAllowNoneSignatureType, nil }
-		randomKey              = func(*Token) (interface{}, error) {
+		publicECDSAKey         = func(*Token) (any, error) { return &defaultES256PrivateKey.PublicKey, nil }
+		noneKey                = func(*Token) (any, error) { return UnsafeAllowNoneSignatureType, nil }
+		randomKey              = func(*Token) (any, error) {
 			k, err := rsa.GenerateKey(rand.Reader, 2048)
 			require.NoError(t, err)
 			return &k.PublicKey, nil
@@ -124,8 +127,8 @@ func TestParser_Parse(t *testing.T) {
 	}
 	type generate struct {
 		claims     MapClaims
-		signingKey interface{}             // defaultSigningKey
-		method     jose.SignatureAlgorithm // default RS256
+		signingKey any                    // defaultSigningKey
+		method     jwa.SignatureAlgorithm // default RS256
 	}
 	type given struct {
 		name        string
@@ -335,7 +338,7 @@ func TestParser_Parse(t *testing.T) {
 				generate: &generate{
 					claims:     MapClaims{"foo": "bar"},
 					signingKey: defaultES256PrivateKey,
-					method:     jose.ES256,
+					method:     jwa.ES256(),
 				},
 			},
 			expected: expected{
@@ -404,7 +407,7 @@ func TestParser_Parse(t *testing.T) {
 				if signingKey == nil {
 					// use test defaults
 					signingKey = defaultSigningKey
-					method = jose.RS256
+					method = jwa.RS256()
 				}
 				data.tokenString = makeSampleToken(data.generate.claims, method, signingKey)
 			}
@@ -449,7 +452,7 @@ func TestParser_Parse(t *testing.T) {
 	}
 }
 
-func makeSampleToken(c MapClaims, m jose.SignatureAlgorithm, key interface{}) string {
+func makeSampleToken(c MapClaims, m jwa.SignatureAlgorithm, key any) string {
 	token := NewWithClaims(m, c)
 	s, e := token.SignedString(key)
 
@@ -460,7 +463,7 @@ func makeSampleToken(c MapClaims, m jose.SignatureAlgorithm, key interface{}) st
 	return s
 }
 
-func makeSampleTokenWithCustomHeaders(c MapClaims, m jose.SignatureAlgorithm, headers map[string]interface{}, key interface{}) string {
+func makeSampleTokenWithCustomHeaders(c MapClaims, m jwa.SignatureAlgorithm, headers map[string]any, key any) string {
 	token := NewWithClaims(m, c)
 	token.Header = headers
 	s, e := token.SignedString(key)
@@ -482,9 +485,10 @@ func parseRSAPublicKeyFromPEM(key []byte) *rsa.PublicKey {
 	}
 
 	// Parse the key
-	var parsedKey interface{}
-	if parsedKey, err = x509.ParsePKIXPublicKey(block.Bytes); err != nil {
-		if cert, err := x509.ParseCertificate(block.Bytes); err == nil {
+	parsedKey, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err == nil {
 			parsedKey = cert.PublicKey
 		} else {
 			panic(err)
@@ -500,7 +504,7 @@ func parseRSAPublicKeyFromPEM(key []byte) *rsa.PublicKey {
 	return pkey
 }
 
-func parseRSAPrivateKeyFromPEM(key []byte) *rsa.PrivateKey {
+func parseRSAPrivateKeyFromPEM(key []byte) (pkey *rsa.PrivateKey) {
 	var err error
 
 	// Parse PEM block
@@ -509,16 +513,18 @@ func parseRSAPrivateKeyFromPEM(key []byte) *rsa.PrivateKey {
 		panic("unable to decode")
 	}
 
-	var parsedKey interface{}
-	if parsedKey, err = x509.ParsePKCS1PrivateKey(block.Bytes); err != nil {
-		if parsedKey, err = x509.ParsePKCS8PrivateKey(block.Bytes); err != nil {
+	var parsedKey any
+	parsedKey, err = x509.ParsePKCS1PrivateKey(block.Bytes)
+	if err != nil {
+		parsedKey, err = x509.ParsePKCS8PrivateKey(block.Bytes)
+		if err != nil {
 			panic(err)
 		}
 	}
 
-	var pkey *rsa.PrivateKey
 	var ok bool
-	if pkey, ok = parsedKey.(*rsa.PrivateKey); !ok {
+	pkey, ok = parsedKey.(*rsa.PrivateKey)
+	if !ok {
 		panic("not an rsa private key")
 	}
 

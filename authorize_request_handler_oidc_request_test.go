@@ -6,6 +6,8 @@ package fosite
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -20,15 +22,16 @@ import (
 
 	"github.com/pkg/errors"
 
-	"github.com/go-jose/go-jose/v4"
+	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pocket-id/fosite/internal/gen"
 	"github.com/pocket-id/fosite/token/jwt"
 )
 
 func mustGenerateAssertion(t *testing.T, claims jwt.MapClaims, key *rsa.PrivateKey, kid string) string {
-	token := jwt.NewWithClaims(jose.RS256, claims)
+	token := jwt.NewWithClaims(jwa.RS256(), claims)
 	if kid != "" {
 		token.Header["kid"] = kid
 	}
@@ -38,7 +41,7 @@ func mustGenerateAssertion(t *testing.T, claims jwt.MapClaims, key *rsa.PrivateK
 }
 
 func mustGenerateHSAssertion(t *testing.T, claims jwt.MapClaims) string {
-	token := jwt.NewWithClaims(jose.HS256, claims)
+	token := jwt.NewWithClaims(jwa.HS256(), claims)
 	tokenString, err := token.SignedString([]byte("aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbcccccccccccccccccccccddddddddddddddddddddddd"))
 	require.NoError(t, err)
 	return tokenString
@@ -65,19 +68,11 @@ func (c *stubCIMDSecureRequestURIClient) FetchCIMDReferencedURL(context.Context,
 }
 
 func TestAuthorizeRequestParametersFromOpenIDConnectRequest(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 1024)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		panic(err)
 	}
-	jwks := &jose.JSONWebKeySet{
-		Keys: []jose.JSONWebKey{
-			{
-				KeyID: "kid-foo",
-				Use:   "sig",
-				Key:   &key.PublicKey,
-			},
-		},
-	}
+	jwks := gen.MustJWKSet(gen.MustJWK(&key.PublicKey, "kid-foo", "", "sig"))
 
 	validRequestObject := mustGenerateAssertion(t, jwt.MapClaims{"scope": "foo", "foo": "bar", "baz": "baz", "response_type": "token", "response_mode": "post_form"}, key, "kid-foo")
 	validRequestObjectWithoutKid := mustGenerateAssertion(t, jwt.MapClaims{"scope": "foo", "foo": "bar", "baz": "baz"}, key, "")
@@ -385,5 +380,147 @@ func TestAuthorizeRequestParametersFromOpenIDConnectRequest(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func mustSignRequestObject(t *testing.T, claims jwt.MapClaims, alg jwa.SignatureAlgorithm, key any, kid string) string {
+	token := jwt.NewWithClaims(alg, claims)
+	if kid != "" {
+		token.Header["kid"] = kid
+	}
+	tokenString, err := token.SignedString(key)
+	require.NoError(t, err)
+	return tokenString
+}
+
+// TestAuthorizeRequestParametersFromMLDSARequestObject covers request objects signed with ML-DSA and EdDSA,
+// for a client whose key set mixes classical and ML-DSA keys while it rotates to ML-DSA
+func TestAuthorizeRequestParametersFromMLDSARequestObject(t *testing.T) {
+	rsaKey := gen.MustRSAKey()
+	_, edKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	mldsa65, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	mldsa87, err := mldsa.GenerateKey(mldsa.MLDSA87())
+	require.NoError(t, err)
+
+	jwks := gen.MustJWKSet(
+		gen.MustJWK(&rsaKey.PublicKey, "rsa", "RS256", "sig"),
+		gen.MustJWK(edKey.Public(), "ed", "", "sig"),
+		gen.MustJWK(mldsa65.PublicKey(), "pq-65", "ML-DSA-65", "sig"),
+		gen.MustJWK(mldsa87.PublicKey(), "pq-87", "", "sig"),
+	)
+	jwksServer := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		require.NoError(t, json.NewEncoder(rw).Encode(jwks))
+	}))
+	defer jwksServer.Close()
+
+	claims := jwt.MapClaims{"scope": "foo", "foo": "bar"}
+	params := func(object string) url.Values {
+		return url.Values{"scope": {"foo"}, "foo": {"bar"}, "request": {object}}
+	}
+	mldsa65Object := mustSignRequestObject(t, claims, jwa.MLDSA65(), mldsa65, "pq-65")
+	mldsa87ObjectWithoutKid := mustSignRequestObject(t, claims, jwa.MLDSA87(), mldsa87, "")
+	edDSAObject := mustSignRequestObject(t, claims, jwa.EdDSA(), edKey, "ed")
+	rsaObject := mustSignRequestObject(t, claims, jwa.RS256(), rsaKey, "rsa")
+
+	for _, inline := range []bool{true, false} {
+		client := func(alg string) *DefaultOpenIDConnectClient {
+			c := &DefaultOpenIDConnectClient{RequestObjectSigningAlgorithm: alg}
+			if inline {
+				c.JSONWebKeys = jwks
+			} else {
+				c.JSONWebKeysURI = jwksServer.URL
+			}
+			return c
+		}
+		source := map[bool]string{true: "jwks", false: "jwks_uri"}[inline]
+
+		for _, tc := range []struct {
+			d          string
+			client     *DefaultOpenIDConnectClient
+			object     string
+			serverAlgs []string
+
+			expectErrReason string
+		}{
+			{
+				d:      "ML-DSA-65 request object with a key ID",
+				client: client("ML-DSA-65"),
+				object: mldsa65Object,
+			},
+			{
+				d:      "ML-DSA-87 request object without a key ID finds its key among classical ones",
+				client: client("ML-DSA-87"),
+				object: mldsa87ObjectWithoutKid,
+			},
+			{
+				d:      "EdDSA request object",
+				client: client("EdDSA"),
+				object: edDSAObject,
+			},
+			{
+				d:      "RSA request object still verifies during the rotation",
+				client: client("RS256"),
+				object: rsaObject,
+			},
+			{
+				d:      "ML-DSA request object for a client that sets no algorithm",
+				client: client(""),
+				object: mldsa65Object,
+			},
+			{
+				d:               "ML-DSA-65 request object for a client that enforces ML-DSA-87",
+				client:          client("ML-DSA-87"),
+				object:          mldsa65Object,
+				expectErrReason: "The request object uses signing algorithm 'ML-DSA-65', but the requested OAuth 2.0 Client enforces signing algorithm 'ML-DSA-87'.",
+			},
+			{
+				d:               "ML-DSA-65 request object naming the ML-DSA-87 key",
+				client:          client("ML-DSA-65"),
+				object:          mustSignRequestObject(t, claims, jwa.MLDSA65(), mldsa65, "pq-87"),
+				expectErrReason: "Unable to retrieve ML-DSA signing key from OAuth 2.0 Client. Unable to find ML-DSA public key with use='sig' for kid 'pq-87' in JSON Web Key Set.",
+			},
+			{
+				d:               "ML-DSA-65 request object naming the RSA key",
+				client:          client("ML-DSA-65"),
+				object:          mustSignRequestObject(t, claims, jwa.MLDSA65(), mldsa65, "rsa"),
+				expectErrReason: "Unable to retrieve ML-DSA signing key from OAuth 2.0 Client. Unable to find ML-DSA public key with use='sig' for kid 'rsa' in JSON Web Key Set.",
+			},
+			{
+				d:               "ML-DSA-65 request object signed by another key",
+				client:          client("ML-DSA-65"),
+				object:          mustSignRequestObject(t, claims, jwa.MLDSA65(), func() *mldsa.PrivateKey { k, _ := mldsa.GenerateKey(mldsa.MLDSA65()); return k }(), "pq-65"),
+				expectErrReason: "Unable to verify the request object's signature.",
+			},
+			{
+				d:               "ML-DSA request object when the authorization server only supports RS256",
+				client:          client("ML-DSA-65"),
+				object:          mldsa65Object,
+				serverAlgs:      []string{"RS256"},
+				expectErrReason: "The request object uses signing algorithm 'ML-DSA-65', but the authorization server only supports [RS256].",
+			},
+		} {
+			t.Run(source+"/"+tc.d, func(t *testing.T) {
+				f := &Fosite{Config: &Config{JWKSFetcherStrategy: NewDefaultJWKSFetcherStrategy(), SupportedRequestObjectSigningAlgorithms: tc.serverAlgs}}
+				req := &AuthorizeRequest{Request: Request{Client: tc.client, Form: url.Values{"scope": {"openid"}, "request": {tc.object}}}}
+
+				err := f.authorizeRequestParametersFromOpenIDConnectRequest(context.Background(), req, false)
+				if tc.expectErrReason != "" {
+					require.ErrorIs(t, err, ErrInvalidRequestObject)
+					real := new(RFC6749Error)
+					require.True(t, errors.As(err, &real))
+					assert.Equal(t, tc.expectErrReason, real.Reason())
+					return
+				}
+
+				if err != nil {
+					real := new(RFC6749Error)
+					errors.As(err, &real)
+					require.NoErrorf(t, err, "Hint: %v\nDebug: %v", real.HintField, real.DebugField)
+				}
+				assert.Equal(t, params(tc.object), req.Form)
+			})
+		}
 	}
 }

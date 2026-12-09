@@ -7,6 +7,9 @@ package fosite_test
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
@@ -21,7 +24,8 @@ import (
 
 	"github.com/pocket-id/fosite/internal/gen"
 
-	"github.com/go-jose/go-jose/v4"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,7 +37,7 @@ import (
 )
 
 func mustGenerateRSAAssertion(t *testing.T, claims jwt.MapClaims, key *rsa.PrivateKey, kid string) string {
-	token := jwt.NewWithClaims(jose.RS256, claims)
+	token := jwt.NewWithClaims(jwa.RS256(), claims)
 	token.Header["kid"] = kid
 	tokenString, err := token.SignedString(key)
 	require.NoError(t, err)
@@ -41,7 +45,7 @@ func mustGenerateRSAAssertion(t *testing.T, claims jwt.MapClaims, key *rsa.Priva
 }
 
 func mustGenerateECDSAAssertion(t *testing.T, claims jwt.MapClaims, key *ecdsa.PrivateKey, kid string) string {
-	token := jwt.NewWithClaims(jose.ES256, claims)
+	token := jwt.NewWithClaims(jwa.ES256(), claims)
 	token.Header["kid"] = kid
 	tokenString, err := token.SignedString(key)
 	require.NoError(t, err)
@@ -49,7 +53,7 @@ func mustGenerateECDSAAssertion(t *testing.T, claims jwt.MapClaims, key *ecdsa.P
 }
 
 func mustGenerateHSAssertion(t *testing.T, claims jwt.MapClaims, key *rsa.PrivateKey, kid string) string {
-	token := jwt.NewWithClaims(jose.HS256, claims)
+	token := jwt.NewWithClaims(jwa.HS256(), claims)
 	tokenString, err := token.SignedString([]byte("aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbcccccccccccccccccccccddddddddddddddddddddddd"))
 	require.NoError(t, err)
 	return tokenString
@@ -95,26 +99,10 @@ func TestAuthenticateClient(t *testing.T) {
 	require.NoError(t, err)
 
 	rsaKey := gen.MustRSAKey()
-	rsaJwks := &jose.JSONWebKeySet{
-		Keys: []jose.JSONWebKey{
-			{
-				KeyID: "kid-foo",
-				Use:   "sig",
-				Key:   &rsaKey.PublicKey,
-			},
-		},
-	}
+	rsaJwks := gen.MustJWKSet(gen.MustJWK(&rsaKey.PublicKey, "kid-foo", "", "sig"))
 
 	ecdsaKey := gen.MustES256Key()
-	ecdsaJwks := &jose.JSONWebKeySet{
-		Keys: []jose.JSONWebKey{
-			{
-				KeyID: "kid-foo",
-				Use:   "sig",
-				Key:   &ecdsaKey.PublicKey,
-			},
-		},
-	}
+	ecdsaJwks := gen.MustJWKSet(gen.MustJWK(&ecdsaKey.PublicKey, "kid-foo", "", "sig"))
 
 	var h http.HandlerFunc = func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, json.NewEncoder(w).Encode(rsaJwks))
@@ -554,15 +542,7 @@ func TestAuthenticateClientTwice(t *testing.T) {
 			ID:     "bar",
 			Secret: []byte("secret"),
 		},
-		JSONWebKeys: &jose.JSONWebKeySet{
-			Keys: []jose.JSONWebKey{
-				{
-					KeyID: "kid-foo",
-					Use:   "sig",
-					Key:   &key.PublicKey,
-				},
-			},
-		},
+		JSONWebKeys:             gen.MustJWKSet(gen.MustJWK(&key.PublicKey, "kid-foo", "", "sig")),
 		TokenEndpointAuthMethod: "private_key_jwt",
 	}
 	store := storage.NewMemoryStore()
@@ -595,4 +575,149 @@ func TestAuthenticateClientTwice(t *testing.T) {
 	require.Error(t, err)
 	assert.EqualError(t, err, ErrJTIKnown.Error())
 	assert.Nil(t, c)
+}
+
+func mustGenerateAssertion(t *testing.T, claims jwt.MapClaims, alg jwa.SignatureAlgorithm, key any, kid string) string {
+	token := jwt.NewWithClaims(alg, claims)
+	if kid != "" {
+		token.Header["kid"] = kid
+	}
+	tokenString, err := token.SignedString(key)
+	require.NoError(t, err)
+	return tokenString
+}
+
+// requireNoUsableKey asserts that client authentication failed because the client's key set holds no key the assertion can be verified with
+func requireNoUsableKey(t *testing.T, err error) {
+	t.Helper()
+	require.ErrorIs(t, err, ErrInvalidRequest)
+	assert.Contains(t, ErrorToRFC6749Error(err).HintField, "Unable to find ML-DSA public key")
+}
+
+// TestAuthenticateClientWithMLDSAAndEdDSAAssertions covers private_key_jwt with the algorithms beyond RSA and ECDSA,
+// for a client whose key set mixes classical and ML-DSA keys while it rotates to ML-DSA
+func TestAuthenticateClientWithMLDSAAndEdDSAAssertions(t *testing.T) {
+	const at = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+
+	rsaKey := gen.MustRSAKey()
+	_, edKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	mldsaKeys := map[string]*mldsa.PrivateKey{}
+	keys := []jwk.Key{gen.MustJWK(&rsaKey.PublicKey, "rsa", "", "sig"), gen.MustJWK(edKey.Public(), "ed", "", "sig")}
+	for _, params := range []mldsa.Parameters{mldsa.MLDSA44(), mldsa.MLDSA65(), mldsa.MLDSA87()} {
+		k, err := mldsa.GenerateKey(params)
+		require.NoError(t, err)
+		mldsaKeys[params.String()] = k
+		keys = append(keys, gen.MustJWK(k.PublicKey(), params.String(), "", "sig"))
+	}
+	jwks := gen.MustJWKSet(keys...)
+
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewEncoder(w).Encode(jwks))
+	})
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+
+	f := &Fosite{
+		Config: &Config{
+			JWKSFetcherStrategy: NewDefaultJWKSFetcherStrategy(),
+			TokenURL:            "token-url",
+			HTTPClient:          retryablehttp.NewClient(),
+		},
+	}
+
+	jti := 0
+	claims := func() jwt.MapClaims {
+		jti++
+		return jwt.MapClaims{
+			"sub": "bar",
+			"exp": time.Now().Add(time.Hour).Unix(),
+			"iss": "bar",
+			"jti": fmt.Sprintf("jti-%d", jti),
+			"aud": "token-url",
+		}
+	}
+	client := func(alg string, inline bool) *DefaultOpenIDConnectClient {
+		c := &DefaultOpenIDConnectClient{
+			DefaultClient:                     &DefaultClient{ID: "bar"},
+			TokenEndpointAuthMethod:           "private_key_jwt",
+			TokenEndpointAuthSigningAlgorithm: alg,
+		}
+		if inline {
+			c.JSONWebKeys = jwks
+		} else {
+			c.JSONWebKeysURI = ts.URL
+		}
+		return c
+	}
+	authenticate := func(c *DefaultOpenIDConnectClient, assertion string) (Client, error) {
+		store := storage.NewMemoryStore()
+		store.Clients[c.ID] = c
+		f.Store = store
+		return f.AuthenticateClient(context.Background(), new(http.Request), url.Values{"client_assertion": {assertion}, "client_assertion_type": {at}})
+	}
+
+	for _, inline := range []bool{true, false} {
+		source := map[bool]string{true: "jwks", false: "jwks_uri"}[inline]
+
+		for alg, key := range mldsaKeys {
+			t.Run(source+"/"+alg+" assertion verifies", func(t *testing.T) {
+				signingAlg, _ := jwa.LookupSignatureAlgorithm(alg)
+				c := client(alg, inline)
+				authenticated, err := authenticate(c, mustGenerateAssertion(t, claims(), signingAlg, key, alg))
+				require.NoError(t, err)
+				assert.Equal(t, c, authenticated)
+			})
+		}
+
+		t.Run(source+"/EdDSA assertion verifies", func(t *testing.T) {
+			c := client("EdDSA", inline)
+			authenticated, err := authenticate(c, mustGenerateAssertion(t, claims(), jwa.EdDSA(), edKey, "ed"))
+			require.NoError(t, err)
+			assert.Equal(t, c, authenticated)
+		})
+
+		t.Run(source+"/ML-DSA assertion without a key ID finds its key among classical ones", func(t *testing.T) {
+			c := client("ML-DSA-65", inline)
+			authenticated, err := authenticate(c, mustGenerateAssertion(t, claims(), jwa.MLDSA65(), mldsaKeys["ML-DSA-65"], ""))
+			require.NoError(t, err)
+			assert.Equal(t, c, authenticated)
+		})
+
+		t.Run(source+"/RSA assertion still verifies during the rotation", func(t *testing.T) {
+			c := client("RS256", inline)
+			authenticated, err := authenticate(c, mustGenerateAssertion(t, claims(), jwa.RS256(), rsaKey, "rsa"))
+			require.NoError(t, err)
+			assert.Equal(t, c, authenticated)
+		})
+
+		t.Run(source+"/ML-DSA assertion naming a key of another parameter set fails", func(t *testing.T) {
+			_, err := authenticate(client("ML-DSA-65", inline), mustGenerateAssertion(t, claims(), jwa.MLDSA65(), mldsaKeys["ML-DSA-65"], "ML-DSA-87"))
+			requireNoUsableKey(t, err)
+		})
+
+		t.Run(source+"/ML-DSA assertion naming the RSA key fails", func(t *testing.T) {
+			_, err := authenticate(client("ML-DSA-65", inline), mustGenerateAssertion(t, claims(), jwa.MLDSA65(), mldsaKeys["ML-DSA-65"], "rsa"))
+			requireNoUsableKey(t, err)
+		})
+
+		t.Run(source+"/ML-DSA assertion for a client that enforces RS256 fails", func(t *testing.T) {
+			_, err := authenticate(client("RS256", inline), mustGenerateAssertion(t, claims(), jwa.MLDSA65(), mldsaKeys["ML-DSA-65"], "ML-DSA-65"))
+			require.EqualError(t, err, ErrInvalidClient.Error())
+		})
+	}
+
+	t.Run("a key that names another algorithm does not verify", func(t *testing.T) {
+		c := client("ML-DSA-65", true)
+		c.JSONWebKeys = gen.MustJWKSet(gen.MustJWK(mldsaKeys["ML-DSA-65"].PublicKey(), "pq", "ML-DSA-87", "sig"))
+		_, err := authenticate(c, mustGenerateAssertion(t, claims(), jwa.MLDSA65(), mldsaKeys["ML-DSA-65"], "pq"))
+		requireNoUsableKey(t, err)
+	})
+
+	t.Run("a key that isn't marked for signatures does not verify", func(t *testing.T) {
+		c := client("ML-DSA-65", true)
+		c.JSONWebKeys = gen.MustJWKSet(gen.MustJWK(mldsaKeys["ML-DSA-65"].PublicKey(), "pq", "", "enc"))
+		_, err := authenticate(c, mustGenerateAssertion(t, claims(), jwa.MLDSA65(), mldsaKeys["ML-DSA-65"], "pq"))
+		requireNoUsableKey(t, err)
+	})
 }

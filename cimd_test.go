@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-jose/go-jose/v4"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/pocket-id/fosite/internal/gen"
 	"github.com/stretchr/testify/require"
 )
 
@@ -134,8 +135,14 @@ func TestClientMetadataDocument_Validate(t *testing.T) {
 
 	t.Run("private key material is rejected", func(t *testing.T) {
 		doc := valid()
-		doc.JWKS = &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: []byte("symmetric-secret")}}}
-		require.Error(t, doc.Validate(id))
+		doc.JWKS = gen.MustJWKSet(gen.MustJWK([]byte("symmetric-secret"), "", "", ""))
+
+		err := doc.Validate(id)
+		require.Error(t, err)
+
+		doc.JWKS = gen.MustJWKSet(gen.MustJWK(gen.MustES256Key(), "", "", ""))
+		err = doc.Validate(id)
+		require.Error(t, err)
 	})
 
 	t.Run("private key authentication requires keys", func(t *testing.T) {

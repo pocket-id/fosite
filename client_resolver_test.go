@@ -282,7 +282,7 @@ func TestCIMDResolver_ConfiguresGuardedJWKSFetching(t *testing.T) {
 	require.True(t, ok)
 	keys, err := client.ResolveCIMDJSONWebKeys(t.Context(), false)
 	require.NoError(t, err)
-	assert.Empty(t, keys.Keys)
+	assert.Zero(t, keys.Len())
 }
 
 func TestCIMDResolver_NoStoreIsNotPersisted(t *testing.T) {

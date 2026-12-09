@@ -18,27 +18,25 @@ import (
 
 	"github.com/pocket-id/fosite/internal/gen"
 
-	"github.com/go-jose/go-jose/v4"
+	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+// hasKeyID reports whether a key set has a key with a key ID
+func hasKeyID(set jwk.Set, kid string) bool {
+	_, ok := set.LookupKeyID(kid)
+	return ok
+}
+
 func initServerWithKey(t *testing.T) *httptest.Server {
-	var set *jose.JSONWebKeySet
-	var h http.HandlerFunc = func(w http.ResponseWriter, r *http.Request) {
+	var set jwk.Set
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, json.NewEncoder(w).Encode(set))
-	}
+	})
 	ts := httptest.NewServer(h)
 
-	set = &jose.JSONWebKeySet{
-		Keys: []jose.JSONWebKey{
-			{
-				KeyID: "bar",
-				Use:   "sig",
-				Key:   &gen.MustRSAKey().PublicKey,
-			},
-		},
-	}
+	set = gen.MustJWKSet(gen.MustJWK(&gen.MustRSAKey().PublicKey, "bar", "", "sig"))
 
 	t.Cleanup(ts.Close)
 	return ts
@@ -58,55 +56,39 @@ func TestDefaultJWKSFetcherStrategy(t *testing.T) {
 
 	s := NewDefaultJWKSFetcherStrategy()
 	t.Run("case=fetching", func(t *testing.T) {
-		var set *jose.JSONWebKeySet
+		var set jwk.Set
 		h = func(w http.ResponseWriter, r *http.Request) {
 			require.NoError(t, json.NewEncoder(w).Encode(set))
 		}
 		ts := httptest.NewServer(h)
 		defer ts.Close()
 
-		set = &jose.JSONWebKeySet{
-			Keys: []jose.JSONWebKey{
-				{
-					KeyID: "foo",
-					Use:   "sig",
-					Key:   &gen.MustRSAKey().PublicKey,
-				},
-			},
-		}
+		set = gen.MustJWKSet(gen.MustJWK(&gen.MustRSAKey().PublicKey, "foo", "", "sig"))
 
 		keys, err := s.Resolve(ctx, ts.URL, false)
 		require.NoError(t, err)
-		assert.True(t, len(keys.Key("foo")) == 1)
+		assert.True(t, hasKeyID(keys, "foo"))
 
-		set = &jose.JSONWebKeySet{
-			Keys: []jose.JSONWebKey{
-				{
-					KeyID: "bar",
-					Use:   "sig",
-					Key:   &gen.MustRSAKey().PublicKey,
-				},
-			},
-		}
+		set = gen.MustJWKSet(gen.MustJWK(&gen.MustRSAKey().PublicKey, "bar", "", "sig"))
 
 		keys, err = s.Resolve(ctx, ts.URL, false)
 		require.NoError(t, err)
-		assert.Len(t, keys.Keys, 1, "%+v", keys)
-		assert.True(t, len(keys.Key("foo")) == 1)
-		assert.True(t, len(keys.Key("bar")) == 0)
+		assert.Equal(t, 1, keys.Len(), "%+v", keys)
+		assert.True(t, hasKeyID(keys, "foo"))
+		assert.False(t, hasKeyID(keys, "bar"))
 
 		keys, err = s.Resolve(ctx, ts.URL, true)
 		require.NoError(t, err)
-		assert.True(t, len(keys.Key("foo")) == 0)
-		assert.True(t, len(keys.Key("bar")) == 1)
+		assert.False(t, hasKeyID(keys, "foo"))
+		assert.True(t, hasKeyID(keys, "bar"))
 	})
 
 	t.Run("JWKSFetcherWithCache", func(t *testing.T) {
 		ts := initServerWithKey(t)
 
-		cache, _ := ristretto.NewCache(&ristretto.Config[string, *jose.JSONWebKeySet]{NumCounters: 10 * 1000, MaxCost: 1000, BufferItems: 64})
+		cache, _ := ristretto.NewCache(&ristretto.Config[string, jwk.Set]{NumCounters: 10 * 1000, MaxCost: 1000, BufferItems: 64})
 		location := ts.URL
-		expected := &jose.JSONWebKeySet{}
+		expected := jwk.NewSet()
 		require.True(t, cache.Set(defaultJWKSFetcherStrategyCachePrefix+location, expected, 1))
 		cache.Wait()
 

@@ -6,9 +6,12 @@ package rfc7523_test
 
 import (
 	"context"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -19,15 +22,46 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-jose/go-jose/v4"
-	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jws"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
 
 	"github.com/pocket-id/fosite"
 	"github.com/pocket-id/fosite/handler/rfc7523"
 	"github.com/pocket-id/fosite/internal"
+	"github.com/pocket-id/fosite/internal/gen"
 )
+
+// claims holds the registered claims of a test assertion
+type claims struct {
+	Issuer    string       `json:"iss,omitempty"`
+	Subject   string       `json:"sub,omitempty"`
+	Audience  []string     `json:"aud,omitempty"`
+	Expiry    *numericDate `json:"exp,omitempty"`
+	NotBefore *numericDate `json:"nbf,omitempty"`
+	IssuedAt  *numericDate `json:"iat,omitempty"`
+	ID        string       `json:"jti,omitempty"`
+}
+
+// base64URL encodes a JWS segment
+func base64URL(b []byte) string {
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// numericDate is a time in seconds since the Unix epoch
+type numericDate int64
+
+func newNumericDate(t time.Time) *numericDate {
+	d := numericDate(t.Unix())
+	return &d
+}
+
+// Time returns the time in UTC, as jwx decodes it
+func (d *numericDate) Time() time.Time {
+	return time.Unix(int64(*d), 0).UTC()
+}
 
 // #nosec:gosec G101 - False Positive
 const grantTypeJWTBearer = "urn:ietf:params:oauth:grant-type:jwt-bearer"
@@ -298,7 +332,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestWrongPublicKeyToCheckAsse
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	jwk := s.createRandomTestJWK()
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&jwk, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(jwk, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -344,7 +378,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestNoAudienceInAssertion() {
 	cl.Audience = []string{}
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -365,10 +399,10 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestNotValidAudienceInAsserti
 	keyID := "my_key"
 	pubKey := s.createJWK(s.privateKey.Public(), keyID)
 	cl := s.createStandardClaim()
-	cl.Audience = jwt.Audience{"leela", "fry"}
+	cl.Audience = []string{"leela", "fry"}
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -395,7 +429,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestNoExpirationInAssertion()
 	cl.Expiry = nil
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -416,10 +450,10 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestExpiredAssertion() {
 	keyID := "my_key"
 	pubKey := s.createJWK(s.privateKey.Public(), keyID)
 	cl := s.createStandardClaim()
-	cl.Expiry = jwt.NewNumericDate(time.Now().AddDate(0, -1, 0))
+	cl.Expiry = newNumericDate(time.Now().AddDate(0, -1, 0))
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -441,10 +475,10 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionNotAcceptedBefor
 	pubKey := s.createJWK(s.privateKey.Public(), keyID)
 	nbf := time.Now().AddDate(0, 1, 0)
 	cl := s.createStandardClaim()
-	cl.NotBefore = jwt.NewNumericDate(nbf)
+	cl.NotBefore = newNumericDate(nbf)
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -472,7 +506,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionWithoutRequiredI
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerIssuedDateOptional = false
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -494,12 +528,12 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionWithIssueDateFar
 	pubKey := s.createJWK(s.privateKey.Public(), keyID)
 	issuedAt := time.Now().AddDate(0, 0, -31)
 	cl := s.createStandardClaim()
-	cl.IssuedAt = jwt.NewNumericDate(issuedAt)
+	cl.IssuedAt = newNumericDate(issuedAt)
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerIssuedDateOptional = false
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerMaxDuration = time.Hour * 24 * 30
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -524,13 +558,13 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionWithExpirationDa
 	keyID := "my_key"
 	pubKey := s.createJWK(s.privateKey.Public(), keyID)
 	cl := s.createStandardClaim()
-	cl.IssuedAt = jwt.NewNumericDate(time.Now().AddDate(0, 0, -15))
-	cl.Expiry = jwt.NewNumericDate(time.Now().AddDate(0, 0, 20))
+	cl.IssuedAt = newNumericDate(time.Now().AddDate(0, 0, -15))
+	cl.Expiry = newNumericDate(time.Now().AddDate(0, 0, 20))
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerIssuedDateOptional = false
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerMaxDuration = time.Hour * 24 * 30
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -556,12 +590,12 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionWithExpirationDa
 	pubKey := s.createJWK(s.privateKey.Public(), keyID)
 	cl := s.createStandardClaim()
 	cl.IssuedAt = nil
-	cl.Expiry = jwt.NewNumericDate(time.Now().AddDate(0, 0, 31))
+	cl.Expiry = newNumericDate(time.Now().AddDate(0, 0, 31))
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerIssuedDateOptional = true
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerMaxDuration = time.Hour * 24 * 30
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -581,7 +615,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionWithoutRequiredT
 	cl.ID = ""
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 
 	// act
 	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
@@ -604,7 +638,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionAlreadyUsed() {
 	cl := s.createStandardClaim()
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(2)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil).Times(1)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil).Times(1)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(true, nil).Times(1)
 
 	// act
@@ -624,7 +658,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestErrWhenCheckingIfJWTWasUs
 	cl := s.createStandardClaim()
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(2)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, fosite.ErrServerError)
 
 	// act
@@ -644,7 +678,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestErrWhenMarkingJWTAsUsed()
 	cl := s.createStandardClaim()
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope"}, nil)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
 	s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(fosite.ErrServerError)
@@ -667,7 +701,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestErrWhileFetchingPublicKey
 
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(3)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{}, fosite.ErrServerError)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
 
@@ -690,7 +724,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionWithInvalidScope
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.accessRequest.RequestedScope = []string{"some_scope"}
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(3)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope"}, nil)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
 
@@ -717,7 +751,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestValidAssertion() {
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.accessRequest.RequestedScope = []string{"valid_scope"}
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope", "openid"}, nil)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
 	s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(nil)
@@ -727,6 +761,104 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestValidAssertion() {
 
 	// assert
 	s.NoError(err, "no error expected, because assertion must be valid")
+}
+
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestValidMLDSAAssertion() {
+	for _, params := range []mldsa.Parameters{mldsa.MLDSA44(), mldsa.MLDSA65(), mldsa.MLDSA87()} {
+		s.Run(params.String(), func() {
+			// arrange
+			s.SetupTest()
+			ctx := context.Background()
+			s.accessRequest.GrantTypes = []string{grantTypeJWTBearer}
+			keyID := "pq_key"
+			privateKey, err := mldsa.GenerateKey(params)
+			s.Require().NoError(err)
+			alg, _ := jwa.LookupSignatureAlgorithm(params.String())
+			pubKey := gen.MustJWK(privateKey.PublicKey(), keyID, alg.String(), "sig")
+			cl := s.createStandardClaim()
+
+			s.accessRequest.Form.Add("assertion", s.createTestAssertionWithKey(cl, keyID, alg, privateKey))
+			s.accessRequest.RequestedScope = []string{"valid_scope"}
+			s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
+			s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
+			s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope"}, nil)
+			s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
+			s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(nil)
+
+			// act
+			err = s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
+
+			// assert
+			s.NoError(err, "no error expected, because the ML-DSA assertion must be valid")
+		})
+	}
+}
+
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestMLDSAAssertionMatchedAmongMixedKeys() {
+	// arrange
+	ctx := context.Background()
+	s.accessRequest.GrantTypes = []string{grantTypeJWTBearer}
+	privateKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	s.Require().NoError(err)
+	pqKey := gen.MustJWK(privateKey.PublicKey(), "pq_key", "ML-DSA-65", "sig")
+	cl := s.createStandardClaim()
+
+	// Without a key ID the assertion is checked against an RSA key that an issuer keeps during its rotation to ML-DSA, and the ML-DSA key
+	s.accessRequest.Form.Add("assertion", s.createTestAssertionWithKey(cl, "", jwa.MLDSA65(), privateKey))
+	s.accessRequest.RequestedScope = []string{"valid_scope"}
+	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
+	s.mockStore.EXPECT().GetPublicKeys(ctx, cl.Issuer, cl.Subject).Return(s.createJWS(s.createJWK(s.privateKey.Public(), "rsa_key"), pqKey), nil)
+	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, "pq_key").Return([]string{"valid_scope"}, nil)
+	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
+	s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(nil)
+
+	// act
+	err = s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
+
+	// assert
+	s.NoError(err, "no error expected, because the ML-DSA key in the set verifies the assertion")
+}
+
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestMLDSAAssertionRejectedForKeyOfAnotherAlgorithm() {
+	// arrange
+	ctx := context.Background()
+	s.accessRequest.GrantTypes = []string{grantTypeJWTBearer}
+	keyID := "pq_key"
+	privateKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	s.Require().NoError(err)
+	// The key is registered for ML-DSA-87, so an ML-DSA-65 assertion must not verify, whatever key material it holds
+	pubKey := gen.MustJWK(privateKey.PublicKey(), keyID, "ML-DSA-87", "sig")
+	cl := s.createStandardClaim()
+
+	s.accessRequest.Form.Add("assertion", s.createTestAssertionWithKey(cl, keyID, jwa.MLDSA65(), privateKey))
+	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(1)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
+
+	// act
+	err = s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
+
+	// assert
+	s.True(errors.Is(err, fosite.ErrInvalidGrant))
+	s.Equal("Unable to verify the integrity of the 'assertion' value.", fosite.ErrorToRFC6749Error(err).HintField)
+}
+
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestUnsignedAssertionRejected() {
+	// arrange
+	ctx := context.Background()
+	s.accessRequest.GrantTypes = []string{grantTypeJWTBearer}
+	cl := s.createStandardClaim()
+	payload, err := json.Marshal(cl)
+	s.Require().NoError(err)
+	header := `{"alg":"none","typ":"JWT"}`
+	unsigned := strings.TrimRight(base64URL([]byte(header)), "=") + "." + base64URL(payload) + "."
+	s.accessRequest.Form.Add("assertion", unsigned)
+
+	// act
+	err = s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
+
+	// assert
+	s.True(errors.Is(err, fosite.ErrInvalidGrant))
+	s.Equal("Unable to parse JSON Web Token passed in \"assertion\" request parameter.", fosite.ErrorToRFC6749Error(err).HintField)
 }
 
 func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestValidAssertionCopiesAudienceWhenOmitDisabled() {
@@ -741,7 +873,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestValidAssertionCopiesAudie
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.accessRequest.RequestedScope = []string{"valid_scope"}
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope", "openid"}, nil)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
 	s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(nil)
@@ -770,7 +902,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestValidAssertionOmitsAudien
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.accessRequest.RequestedScope = []string{"valid_scope"}
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope", "openid"}, nil)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
 	s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(nil)
@@ -795,7 +927,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionIsValidWhenNoSco
 	cl := s.createStandardClaim()
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope"}, nil)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
 	s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(nil)
@@ -818,7 +950,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionIsValidWhenJWTID
 	cl.ID = ""
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(2)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope"}, nil)
 
 	// act
@@ -839,7 +971,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionIsValidWhenJWTIs
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerIssuedDateOptional = true
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope"}, nil)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
 	s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(nil)
@@ -862,7 +994,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestRequestIsValidWhenClientA
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerCanSkipClientAuth = true
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
-	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(&pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
 	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope"}, nil)
 	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
 	s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(nil)
@@ -874,34 +1006,48 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestRequestIsValidWhenClientA
 	s.NoError(err, "no error expected, because request must be valid, when no client unauthenticated and it is allowed by option")
 }
 
-func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createTestAssertion(cl jwt.Claims, keyID string) string {
-	jwk := jose.JSONWebKey{Key: s.privateKey, KeyID: keyID, Algorithm: string(jose.RS256)}
-	sig, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jwk}, (&jose.SignerOptions{}).WithType("JWT"))
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createTestAssertion(cl claims, keyID string) string {
+	return s.createTestAssertionWithKey(cl, keyID, jwa.RS256(), s.privateKey)
+}
+
+// createTestAssertionWithKey signs the claims with a private key and algorithm, naming the key ID unless it is empty
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createTestAssertionWithKey(cl claims, keyID string, alg jwa.SignatureAlgorithm, privateKey any) string {
+	payload, err := json.Marshal(cl)
 	if err != nil {
-		s.FailNowf("failed to create test assertion", "failed to create signer: %s", err.Error())
+		s.FailNowf("failed to create test assertion", "failed to encode claims: %s", err.Error())
 	}
 
-	raw, err := jwt.Signed(sig).Claims(cl).Serialize()
+	headers := jws.NewHeaders()
+	if err := headers.Set(jws.TypeKey, "JWT"); err != nil {
+		s.FailNowf("failed to create test assertion", "failed to set type: %s", err.Error())
+	}
+	if keyID != "" {
+		if err := headers.Set(jws.KeyIDKey, keyID); err != nil {
+			s.FailNowf("failed to create test assertion", "failed to set key ID: %s", err.Error())
+		}
+	}
+
+	raw, err := jws.Sign(payload, jws.WithKey(alg, privateKey, jws.WithProtectedHeaders(headers)))
 	if err != nil {
 		s.FailNowf("failed to create test assertion", "failed to sign assertion: %s", err.Error())
 	}
 
-	return raw
+	return string(raw)
 }
 
-func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createStandardClaim() jwt.Claims {
-	return jwt.Claims{
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createStandardClaim() claims {
+	return claims{
 		Issuer:    "trusted_issuer",
 		Subject:   "some_ro",
-		Audience:  jwt.Audience{"https://www.example.com/token", "leela", "fry"},
-		Expiry:    jwt.NewNumericDate(time.Now().UTC().AddDate(0, 0, 23)),
+		Audience:  []string{"https://www.example.com/token", "leela", "fry"},
+		Expiry:    newNumericDate(time.Now().UTC().AddDate(0, 0, 23)),
 		NotBefore: nil,
-		IssuedAt:  jwt.NewNumericDate(time.Now().UTC().AddDate(0, 0, -7)),
+		IssuedAt:  newNumericDate(time.Now().UTC().AddDate(0, 0, -7)),
 		ID:        "my_token",
 	}
 }
 
-func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createRandomTestJWK() jose.JSONWebKey {
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createRandomTestJWK() jwk.Key {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		s.FailNowf("failed to create random test JWK", "failed to generate RSA private key: %s", err.Error())
@@ -910,17 +1056,12 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createRandomTestJWK() jose.JS
 	return s.createJWK(privateKey.Public(), strconv.Itoa(mrand.Int()))
 }
 
-func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createJWK(key interface{}, keyID string) jose.JSONWebKey {
-	return jose.JSONWebKey{
-		Key:       key,
-		KeyID:     keyID,
-		Algorithm: string(jose.RS256),
-		Use:       "sig",
-	}
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createJWK(key interface{}, keyID string) jwk.Key {
+	return gen.MustJWK(key, keyID, jwa.RS256().String(), "sig")
 }
 
-func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createJWS(keys ...jose.JSONWebKey) *jose.JSONWebKeySet {
-	return &jose.JSONWebKeySet{Keys: keys}
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) createJWS(keys ...jwk.Key) jwk.Set {
+	return gen.MustJWKSet(keys...)
 }
 
 // Define the suite, and absorb the built-in basic suite

@@ -18,7 +18,7 @@ import (
 	reflect "reflect"
 	time "time"
 
-	jose "github.com/go-jose/go-jose/v4"
+	jwk "github.com/lestrrat-go/jwx/v4/jwk"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -47,10 +47,10 @@ func (m *MockRFC7523KeyStorage) EXPECT() *MockRFC7523KeyStorageMockRecorder {
 }
 
 // GetPublicKey mocks base method.
-func (m *MockRFC7523KeyStorage) GetPublicKey(ctx context.Context, issuer, subject, keyId string) (*jose.JSONWebKey, error) {
+func (m *MockRFC7523KeyStorage) GetPublicKey(ctx context.Context, issuer, subject, keyId string) (jwk.Key, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetPublicKey", ctx, issuer, subject, keyId)
-	ret0, _ := ret[0].(*jose.JSONWebKey)
+	ret0, _ := ret[0].(jwk.Key)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -77,10 +77,10 @@ func (mr *MockRFC7523KeyStorageMockRecorder) GetPublicKeyScopes(ctx, issuer, sub
 }
 
 // GetPublicKeys mocks base method.
-func (m *MockRFC7523KeyStorage) GetPublicKeys(ctx context.Context, issuer, subject string) (*jose.JSONWebKeySet, error) {
+func (m *MockRFC7523KeyStorage) GetPublicKeys(ctx context.Context, issuer, subject string) (jwk.Set, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetPublicKeys", ctx, issuer, subject)
-	ret0, _ := ret[0].(*jose.JSONWebKeySet)
+	ret0, _ := ret[0].(jwk.Set)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

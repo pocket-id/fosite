@@ -10,13 +10,12 @@ package jwt
 import (
 	"context"
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/rsa"
 	"crypto/sha256"
-	"slices"
 	"strings"
 
-	"github.com/go-jose/go-jose/v4"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jws"
 
 	"github.com/ory/x/errorsx"
 
@@ -34,11 +33,18 @@ type Signer interface {
 
 var SHA256HashSize = crypto.SHA256.Size()
 
-type GetPrivateKeyFunc func(ctx context.Context) (interface{}, error)
+type GetPrivateKeyFunc func(ctx context.Context) (any, error)
 
 // DefaultSigner is responsible for generating and validating JWT challenges
-// GetPrivateKey may return a *jose.JSONWebKeySet to sign each token with the algorithm its "alg" header asks for and to verify tokens from several keys
-// Every key in a set needs an algorithm, and a key ID that no other key with the same algorithm uses
+// GetPrivateKey returns the key that signs the tokens, which is one of:
+//   - a jwk.Key, which signs with the algorithm it names, or the default algorithm of its key type when it names none
+//   - a raw private key: *rsa.PrivateKey signs with RS256, *ecdsa.PrivateKey with the algorithm of its curve, ed25519.PrivateKey with EdDSA,
+//     and *mldsa.PrivateKey with the algorithm of its parameter set
+//   - a crypto.Signer, such as a key in a hardware module, which signs with the default algorithm of its public key
+//   - a jwk.Set, to sign each token with the algorithm its "alg" header asks for and to verify tokens from several keys.
+//     Every key in a set needs an algorithm, and a key ID that no other key with the same algorithm uses
+//
+// The signer verifies only tokens with the algorithm the key signs with, or, for a set, with the algorithm of the key the token's key ID names
 type DefaultSigner struct {
 	GetPrivateKey GetPrivateKeyFunc
 }
@@ -52,52 +58,38 @@ func (j *DefaultSigner) Generate(ctx context.Context, claims MapClaims, header M
 
 	// A key set signs with its first key for the requested algorithm and key ID, either of which the header may leave out
 	// Matching the key ID too keeps a "kid" header from labelling the token with another key's ID
-	if set, ok := key.(*jose.JSONWebKeySet); ok {
+	set, ok := key.(jwk.Set)
+	if ok {
 		var alg, kid string
 		if header != nil {
 			alg, _ = header.Get("alg").(string)
 			kid, _ = header.Get("kid").(string)
 		}
-		i := slices.IndexFunc(set.Keys, func(k jose.JSONWebKey) bool {
-			return (alg == "" || k.Algorithm == alg) && (kid == "" || k.KeyID == kid)
-		})
-		if i < 0 {
+
+		var found jwk.Key
+		for _, k := range set.All() {
+			if (alg == "" || keyAlgorithm(k) == alg) && (kid == "" || keyID(k) == kid) {
+				found = k
+				break
+			}
+		}
+
+		if found == nil {
 			return "", "", errors.Errorf("no signing key for algorithm %q and key ID %q", alg, kid)
 		}
-		key = &set.Keys[i]
-	}
 
-	switch t := key.(type) {
-	case *jose.JSONWebKey:
-		return generateToken(claims, header, jose.SignatureAlgorithm(t.Algorithm), t)
-	case jose.JSONWebKey:
-		return generateToken(claims, header, jose.SignatureAlgorithm(t.Algorithm), t)
-	case *rsa.PrivateKey:
-		return generateToken(claims, header, jose.RS256, t)
-	case *ecdsa.PrivateKey:
-		return generateToken(claims, header, jose.ES256, t)
-	case jose.OpaqueSigner:
-		switch tt := t.Public().Key.(type) {
-		case *rsa.PrivateKey:
-			alg := jose.RS256
-			if len(t.Algs()) > 0 {
-				alg = t.Algs()[0]
-			}
-
-			return generateToken(claims, header, alg, t)
-		case *ecdsa.PrivateKey:
-			alg := jose.ES256
-			if len(t.Algs()) > 0 {
-				alg = t.Algs()[0]
-			}
-
-			return generateToken(claims, header, alg, t)
-		default:
-			return "", "", errors.Errorf("unsupported private / public key pairs: %T, %T", t, tt)
+		// A key set verifies a token only with a key that names the token's algorithm
+		if keyAlgorithm(found) == "" {
+			return "", "", errors.Errorf("signing key %q in the key set has no algorithm", keyID(found))
 		}
-	default:
-		return "", "", errors.Errorf("unsupported private key type: %T", t)
+		key = found
 	}
+
+	alg, err := DefaultAlgorithmForKey(key)
+	if err != nil {
+		return "", "", err
+	}
+	return generateToken(claims, header, alg, key)
 }
 
 // Validate validates a token and returns its signature or an error if the token is not valid.
@@ -118,47 +110,53 @@ func (j *DefaultSigner) Decode(ctx context.Context, token string) (*Token, error
 	return decodeToken(token, verificationKey)
 }
 
-// verificationKey returns the public key that verifies the tokens this signer generates
-func (j *DefaultSigner) verificationKey(ctx context.Context) (interface{}, error) {
+// tokenVerifier holds the keys that verify the tokens a signer generates
+type tokenVerifier struct {
+	// set holds the public keys of a key set, each of which verifies only the algorithm it names
+	set jwk.Set
+	// key and alg verify the tokens of a single key
+	key any
+	alg jwa.SignatureAlgorithm
+}
+
+// verificationKey returns the public keys that verify the tokens this signer generates
+func (j *DefaultSigner) verificationKey(ctx context.Context) (*tokenVerifier, error) {
 	key, err := j.GetPrivateKey(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	// A key set verifies with its public keys, and decodeToken picks the one the token names
-	if set, ok := key.(*jose.JSONWebKeySet); ok {
-		public := &jose.JSONWebKeySet{Keys: make([]jose.JSONWebKey, len(set.Keys))}
-		for i, k := range set.Keys {
-			public.Keys[i] = k.Public()
-			if !public.Keys[i].Valid() {
-				return nil, errors.Errorf("Unable to verify token. Invalid key %q in key set", k.KeyID)
+	set, ok := key.(jwk.Set)
+	if ok {
+		public := jwk.NewSet()
+		for _, k := range set.All() {
+			p, err := k.PublicKey()
+			if err != nil {
+				return nil, errors.Wrapf(err, "Unable to verify token. Invalid key %q in key set", keyID(k))
+			}
+
+			err = public.AddKey(p)
+			if err != nil {
+				return nil, errors.Wrapf(err, "Unable to verify token. Invalid key %q in key set", keyID(k))
 			}
 		}
-		return public, nil
+
+		return &tokenVerifier{set: public}, nil
 	}
 
-	// Generate accepts a JSON Web Key by value too
-	if t, ok := key.(jose.JSONWebKey); ok {
-		key = &t
-	}
-	if t, ok := key.(*jose.JSONWebKey); ok {
-		// The public JSON Web Key covers every key type Generate signs with, including Ed25519
-		if public := t.Public(); public.Valid() {
-			return &public, nil
-		}
-		key = t.Key
+	// A single key verifies only the algorithm it signs with
+	alg, err := DefaultAlgorithmForKey(key)
+	if err != nil {
+		return nil, errors.Wrap(err, "Unable to verify token. Invalid PrivateKey type")
 	}
 
-	switch t := key.(type) {
-	case *rsa.PrivateKey:
-		return t.PublicKey, nil
-	case *ecdsa.PrivateKey:
-		return t.PublicKey, nil
-	case jose.OpaqueSigner:
-		return t.Public().Key, nil
-	default:
-		return nil, errors.New("Unable to verify token. Invalid PrivateKey type")
+	public, err := publicKeyOf(key)
+	if err != nil {
+		return nil, errors.Wrap(err, "Unable to verify token. Invalid PrivateKey type")
 	}
+
+	return &tokenVerifier{key: public, alg: alg}, nil
 }
 
 // GetSignature will return the signature of a token
@@ -176,7 +174,7 @@ func (j *DefaultSigner) GetSigningMethodLength(ctx context.Context) int {
 	return SHA256HashSize
 }
 
-func generateToken(claims MapClaims, header Mapper, signingMethod jose.SignatureAlgorithm, privateKey interface{}) (rawToken string, sig string, err error) {
+func generateToken(claims MapClaims, header Mapper, signingMethod jwa.SignatureAlgorithm, privateKey any) (rawToken string, sig string, err error) {
 	if header == nil || claims == nil {
 		err = errors.New("either claims or header is nil")
 		return
@@ -197,52 +195,62 @@ func generateToken(claims MapClaims, header Mapper, signingMethod jose.Signature
 // maxVerifiedHeaderLength bounds the encoded header of a token the signer verifies, with room for a certificate chain in x5c
 const maxVerifiedHeaderLength = 64 << 10
 
-func decodeToken(token string, verificationKey interface{}) (*Token, error) {
+func decodeToken(token string, verifier *tokenVerifier) (*Token, error) {
 	// ParseWithClaims decodes the claims before it verifies the signature, so a token with a genuine signature and replaced claims of any size would be decoded
 	// The key here does not depend on the claims, so the signature is verified first, which only decodes the header
 	header, _, _ := strings.Cut(token, ".")
 	if len(header) > maxVerifiedHeaderLength {
 		return nil, &ValidationError{Errors: ValidationErrorMalformed, text: "token header is too long"}
 	}
-	signed, err := jose.ParseSignedCompact(token, SupportedSignatureAlgorithms)
+
+	msg, tokenAlg, err := parseCompact(token)
 	if err != nil {
 		return nil, &ValidationError{Errors: ValidationErrorMalformed, text: err.Error()}
 	}
 
-	// A key set verifies with the key that has both the token's key ID and its algorithm, so a token can't choose another algorithm for a key
-	if set, ok := verificationKey.(*jose.JSONWebKeySet); ok {
-		protected := signed.Signatures[0].Header
-		i := slices.IndexFunc(set.Keys, func(k jose.JSONWebKey) bool {
-			return k.KeyID == protected.KeyID && k.Algorithm == protected.Algorithm
-		})
-		if i < 0 {
+	key, alg := verifier.key, verifier.alg
+	if verifier.set != nil {
+		// A key set verifies with the key that has both the token's key ID and its algorithm, so a token can't choose another algorithm for a key
+		kid, _ := msg.Signatures()[0].ProtectedHeaders().KeyID()
+		k, ok := keyFromSet(verifier.set, kid, tokenAlg)
+		if !ok {
 			return nil, &ValidationError{Errors: ValidationErrorUnverifiable, text: "no key for the token's key ID and algorithm"}
 		}
-		verificationKey = &set.Keys[i]
+		key, alg = k, tokenAlg
 	}
 
-	if _, err := signed.Verify(pointer(verificationKey)); err != nil {
+	// The algorithm is pinned to the one the key signs with, and jws.Verify rejects a token whose "alg" header names another
+	_, err = jws.Verify([]byte(token),
+		jws.WithKey(alg, key),
+		jws.WithStrictECDSA(true),
+	)
+	if err != nil {
 		return nil, &ValidationError{Errors: ValidationErrorSignatureInvalid, text: err.Error()}
 	}
 
-	keyFunc := func(*Token) (interface{}, error) { return verificationKey, nil }
+	keyFunc := func(*Token) (any, error) {
+		return key, nil
+	}
+
 	return ParseWithClaims(token, MapClaims{}, keyFunc)
 }
 
-func validateToken(tokenStr string, verificationKey interface{}) (string, error) {
-	_, err := decodeToken(tokenStr, verificationKey)
+func validateToken(tokenStr string, verifier *tokenVerifier) (string, error) {
+	_, err := decodeToken(tokenStr, verifier)
 	if err != nil {
 		return "", err
 	}
+
 	return getTokenSignature(tokenStr)
 }
 
 func getTokenSignature(token string) (string, error) {
-	split := strings.Split(token, ".")
-	if len(split) != 3 {
+	if strings.Count(token, ".") != 2 {
 		return "", errors.New("header, body and signature must all be set")
 	}
-	return split[2], nil
+
+	idx := strings.LastIndexByte(token, '.')
+	return token[idx+1:], nil
 }
 
 func hashSHA256(in []byte) ([]byte, error) {
@@ -254,7 +262,7 @@ func hashSHA256(in []byte) ([]byte, error) {
 	return hash.Sum([]byte{}), nil
 }
 
-func assign(a, b map[string]interface{}) map[string]interface{} {
+func assign(a, b map[string]any) map[string]any {
 	for k, w := range b {
 		if _, ok := a[k]; ok {
 			continue

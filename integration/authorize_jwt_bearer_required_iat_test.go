@@ -12,7 +12,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -32,11 +31,11 @@ func (s *authorizeJWTBearerRequiredIATSuite) TestBadResponseWithoutIssuedAt() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
 			ID:       uuid.New().String(),
 		},
 	}, []string{"fosite"})
@@ -48,12 +47,12 @@ func (s *authorizeJWTBearerRequiredIATSuite) TestSuccessResponseWithIssuedAt() {
 	ctx := context.Background()
 	client := s.getClient()
 	token, err := client.GetToken(ctx, &clients.JWTBearerPayload{
-		Claims: &jwt.Claims{
+		Claims: &clients.Claims{
 			Issuer:   firstJWTBearerIssuer,
 			Subject:  firstJWTBearerSubject,
 			Audience: []string{tokenURL},
-			Expiry:   jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			Expiry:   clients.NewNumericDate(time.Now().Add(time.Hour)),
+			IssuedAt: clients.NewNumericDate(time.Now()),
 			ID:       uuid.New().String(),
 		},
 	}, []string{"fosite"})
