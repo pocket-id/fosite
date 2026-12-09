@@ -5,6 +5,7 @@ package oauth2_test
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -33,6 +34,8 @@ type usedAuthorizeCodeStore struct {
 	*storage.MemoryStore
 	used  fosite.Requester
 	calls []string
+	// Revoking a refresh token fails with this error when set
+	refreshRevokeErr error
 }
 
 func (s *usedAuthorizeCodeStore) AuthorizeCodeStorage() oauth2.AuthorizeCodeStorage {
@@ -56,6 +59,9 @@ func (s *usedAuthorizeCodeStore) Transaction(ctx context.Context, f func(ctx con
 
 func (s *usedAuthorizeCodeStore) RevokeRefreshToken(ctx context.Context, requestID string) error {
 	s.calls = append(s.calls, "refresh")
+	if s.refreshRevokeErr != nil {
+		return s.refreshRevokeErr
+	}
 	return s.MemoryStore.RevokeRefreshToken(ctx, requestID)
 }
 
@@ -165,4 +171,38 @@ func TestAuthorizeCodeLostRedemptionRaceRevokesGrant(t *testing.T) {
 			require.ErrorIs(t, err, fosite.ErrInactiveToken)
 		})
 	}
+}
+
+// replayUsedCode redeems a code the store reports as already used
+func replayUsedCode(t *testing.T, store *usedAuthorizeCodeStore, client fosite.Client) error {
+	h := oauth2.AuthorizeExplicitGrantHandler{
+		Storage:  store,
+		Strategy: &compose.CommonStrategyProvider{CoreStrategy: hmacshaStrategy},
+		Config:   &fosite.Config{},
+	}
+	code, _, err := hmacshaStrategy.GenerateAuthorizeCode(context.Background(), nil)
+	require.NoError(t, err)
+	request := fosite.NewAccessRequest(&fosite.DefaultSession{})
+	request.GrantTypes = fosite.Arguments{"authorization_code"}
+	request.Client = client
+	request.Form = url.Values{"code": {code}}
+	return h.HandleTokenEndpointRequest(context.Background(), request)
+}
+
+func TestAuthorizeCodeReuseRevokesAccessTokenWhenRefreshRevocationFails(t *testing.T) {
+	client := &fosite.DefaultClient{ID: "foo", GrantTypes: fosite.Arguments{"authorization_code"}}
+	grant := &fosite.Request{ID: "grant", Client: client, Session: &fosite.DefaultSession{}, RequestedAt: time.Now().UTC()}
+	store := &usedAuthorizeCodeStore{MemoryStore: storage.NewMemoryStore(), used: grant, refreshRevokeErr: errors.New("storage unavailable")}
+	require.NoError(t, store.CreateAccessTokenSession(context.Background(), "access-token", grant))
+
+	require.ErrorIs(t, replayUsedCode(t, store, client), fosite.ErrInvalidGrant)
+	_, err := store.GetAccessTokenSession(context.Background(), "access-token", nil)
+	require.ErrorIs(t, err, fosite.ErrNotFound)
+}
+
+func TestInvalidatedAuthorizeCodeWithoutClientOrSessionIsServerError(t *testing.T) {
+	client := &fosite.DefaultClient{ID: "foo", GrantTypes: fosite.Arguments{"authorization_code"}}
+	store := &usedAuthorizeCodeStore{MemoryStore: storage.NewMemoryStore(), used: &fosite.Request{ID: "grant"}}
+
+	require.ErrorIs(t, replayUsedCode(t, store, client), fosite.ErrServerError)
 }

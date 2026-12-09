@@ -430,6 +430,49 @@ func TestRefreshFlow_HandleTokenEndpointRequest(t *testing.T) {
 	}
 }
 
+// failingRefreshTokenStore can neither delete nor revoke refresh tokens, and has no real transactions to roll back what it did
+type failingRefreshTokenStore struct{ *storage.MemoryStore }
+
+func (s failingRefreshTokenStore) RefreshTokenStorage() oauth2.RefreshTokenStorage { return s }
+
+func (s failingRefreshTokenStore) TokenRevocationStorage() oauth2.TokenRevocationStorage { return s }
+
+func (failingRefreshTokenStore) DeleteRefreshTokenSession(context.Context, string) error {
+	return errors.New("storage unavailable")
+}
+
+func (failingRefreshTokenStore) RevokeRefreshToken(context.Context, string) error {
+	return errors.New("storage unavailable")
+}
+
+func TestRefreshTokenReuseRevokesAccessTokenWhenRefreshTokenStorageFails(t *testing.T) {
+	ctx := context.Background()
+	client := &fosite.DefaultClient{ID: "foo", GrantTypes: fosite.Arguments{"refresh_token"}}
+	grant := &fosite.Request{ID: "grant", Client: client, Session: &fosite.DefaultSession{}, RequestedAt: time.Now().UTC()}
+
+	// The grant's refresh token was already rotated, which left it inactive
+	store := storage.NewMemoryStore()
+	token, signature, err := hmacshaStrategy.GenerateRefreshToken(ctx, nil)
+	require.NoError(t, err)
+	require.NoError(t, store.CreateAccessTokenSession(ctx, "access-token", grant))
+	require.NoError(t, store.CreateRefreshTokenSession(ctx, signature, "access-token", grant))
+	require.NoError(t, store.RevokeRefreshToken(ctx, grant.ID))
+
+	h := oauth2.RefreshTokenGrantHandler{
+		Storage:  failingRefreshTokenStore{store},
+		Strategy: &compose.CommonStrategyProvider{CoreStrategy: hmacshaStrategy},
+		Config:   &fosite.Config{ScopeStrategy: fosite.HierarchicScopeStrategy, AudienceMatchingStrategy: fosite.DefaultAudienceMatchingStrategy},
+	}
+	request := fosite.NewAccessRequest(&fosite.DefaultSession{})
+	request.GrantTypes = fosite.Arguments{"refresh_token"}
+	request.Client = client
+	request.Form = url.Values{"refresh_token": {token}}
+
+	require.ErrorIs(t, h.HandleTokenEndpointRequest(ctx, request), fosite.ErrServerError)
+	_, err = store.GetAccessTokenSession(ctx, "access-token", nil)
+	require.ErrorIs(t, err, fosite.ErrNotFound)
+}
+
 func TestRefreshFlowTransactional_HandleTokenEndpointRequest(t *testing.T) {
 	var (
 		mockTransactional                  *internal.MockTransactional
