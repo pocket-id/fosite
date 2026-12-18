@@ -143,9 +143,10 @@ func withoutPort(u url.URL) string {
 	return u.String()
 }
 
-// Check if address is either an IPv4 loopback or an IPv6 loopback.
+// Check if address is either an IPv4 loopback, an IPv6 loopback or localhost.
+// RFC 9700 section 4.1.3 names localhost redirect URIs of native apps as the exception to exact matching, and native apps commonly register them although RFC 8252 section 8.3 recommends the IP literal
 func isLoopbackAddress(hostname string) bool {
-	return net.ParseIP(hostname).IsLoopback()
+	return hostname == "localhost" || net.ParseIP(hostname).IsLoopback()
 }
 
 // IsValidRedirectURI validates a redirect_uri as specified in:

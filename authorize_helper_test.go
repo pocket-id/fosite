@@ -197,6 +197,28 @@ func TestDoesClientWhiteListRedirect(t *testing.T) {
 			isError: true,
 		},
 		{
+			client:   &fosite.DefaultClient{RedirectURIs: []string{"http://localhost/cb"}},
+			url:      "http://localhost:1024/cb",
+			expected: "http://localhost:1024/cb",
+			isError:  false,
+		},
+		{
+			client:   &fosite.DefaultClient{RedirectURIs: []string{"http://localhost:3000/cb"}},
+			url:      "http://localhost:4000/cb",
+			expected: "http://localhost:4000/cb",
+			isError:  false,
+		},
+		{
+			client:  &fosite.DefaultClient{RedirectURIs: []string{"http://127.0.0.1/cb"}},
+			url:     "http://localhost:1024/cb",
+			isError: true,
+		},
+		{
+			client:  &fosite.DefaultClient{RedirectURIs: []string{"http://localhost/cb"}},
+			url:     "http://app.localhost:1024/cb",
+			isError: true,
+		},
+		{
 			client:  &fosite.DefaultClient{RedirectURIs: []string{"http://127.0.0.1/cb"}},
 			url:     "http://user@127.0.0.1:8080/cb",
 			isError: true,
