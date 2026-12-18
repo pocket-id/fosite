@@ -130,16 +130,17 @@ func isMatchingAsLoopback(requested *url.URL, registeredURI string) bool {
 	// the loopback IP literal and whatever port the client is listening on.
 	//
 	// Source: https://tools.ietf.org/html/rfc8252#section-7.3
-	if requested.Scheme == "http" &&
-		isLoopbackAddress(requested.Hostname()) &&
-		registered.Hostname() == requested.Hostname() &&
-		// The port is skipped here - see codedoc above!
-		registered.Path == requested.Path &&
-		registered.RawQuery == requested.RawQuery {
-		return true
+	if requested.Scheme != "http" || !isLoopbackAddress(requested.Hostname()) {
+		return false
 	}
 
-	return false
+	// Everything but the port has to match exactly, so a scheme, userinfo or differently encoded path can't widen the match
+	return withoutPort(*requested) == withoutPort(*registered)
+}
+
+func withoutPort(u url.URL) string {
+	u.Host = strings.TrimSuffix(u.Host, ":"+u.Port())
+	return u.String()
 }
 
 // Check if address is either an IPv4 loopback or an IPv6 loopback.

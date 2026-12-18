@@ -197,6 +197,21 @@ func TestDoesClientWhiteListRedirect(t *testing.T) {
 			isError: true,
 		},
 		{
+			client:  &fosite.DefaultClient{RedirectURIs: []string{"http://127.0.0.1/cb"}},
+			url:     "http://user@127.0.0.1:8080/cb",
+			isError: true,
+		},
+		{
+			client:  &fosite.DefaultClient{RedirectURIs: []string{"http://127.0.0.1/cb"}},
+			url:     "http://127.0.0.1:8080/c%62",
+			isError: true,
+		},
+		{
+			client:  &fosite.DefaultClient{RedirectURIs: []string{"https://127.0.0.1/cb"}},
+			url:     "http://127.0.0.1:8080/cb",
+			isError: true,
+		},
+		{
 			client:  &fosite.DefaultClient{RedirectURIs: []string{"http://127.0.0.1:8080/cb"}},
 			url:     "https://www.ory.com/cb",
 			isError: true,
