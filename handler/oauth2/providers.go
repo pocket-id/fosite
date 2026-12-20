@@ -11,3 +11,9 @@ type LifespanConfigProvider interface {
 	fosite.RefreshTokenLifespanProvider
 	fosite.AuthorizeCodeLifespanProvider
 }
+
+// HMACSHAStrategyConfigProvider configures the lifespans and the prefix of the prefixed HMAC strategy
+type HMACSHAStrategyConfigProvider interface {
+	LifespanConfigProvider
+	fosite.TokenPrefixProvider
+}

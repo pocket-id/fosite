@@ -248,6 +248,12 @@ type TokenEntropyProvider interface {
 	GetTokenEntropy(ctx context.Context) int
 }
 
+// TokenPrefixProvider returns the provider for configuring the prefix of opaque tokens.
+type TokenPrefixProvider interface {
+	// GetTokenPrefix returns the prefix of opaque tokens, which is followed by an underscore, the token type and another underscore.
+	GetTokenPrefix(ctx context.Context) string
+}
+
 // GlobalSecretProvider returns the provider for configuring the global secret.
 type GlobalSecretProvider interface {
 	// GetGlobalSecret returns the global secret.

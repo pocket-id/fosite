@@ -130,6 +130,7 @@ type Configurator interface {
 	AuthorizeCodeLifespanProvider
 	DeviceAndUserCodeLifespanProvider
 	TokenEntropyProvider
+	TokenPrefixProvider
 	RotatedGlobalSecretsProvider
 	GlobalSecretProvider
 	JWKSFetcherStrategyProvider

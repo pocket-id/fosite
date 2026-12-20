@@ -71,13 +71,13 @@ func TestHMACAccessToken(t *testing.T) {
 			r:      hmacValidCase,
 			pass:   true,
 			strat:  hmacshaStrategy,
-			prefix: "pocket_id_at_",
+			prefix: "pid_at_",
 		},
 		{
 			r:      hmacExpiredCase,
 			pass:   false,
 			strat:  hmacshaStrategy,
-			prefix: "pocket_id_at_",
+			prefix: "pid_at_",
 		},
 		{
 			r:     hmacValidCase,
@@ -132,11 +132,11 @@ func TestHMACRefreshToken(t *testing.T) {
 			token, signature, err := hmacshaStrategy.GenerateRefreshToken(context.Background(), &c.r)
 			assert.NoError(t, err)
 			assert.Equal(t, strings.Split(token, ".")[1], signature)
-			assert.Contains(t, token, "pocket_id_rt_")
+			assert.Contains(t, token, "pid_rt_")
 
 			for k, token := range []string{
 				token,
-				strings.TrimPrefix(token, "pocket_id_rt_"),
+				strings.TrimPrefix(token, "pid_rt_"),
 			} {
 				t.Run(fmt.Sprintf("prefix=%v", k == 0), func(t *testing.T) {
 					err = hmacshaStrategy.ValidateRefreshToken(context.Background(), &c.r, token)
@@ -171,11 +171,11 @@ func TestHMACAuthorizeCode(t *testing.T) {
 			token, signature, err := hmacshaStrategy.GenerateAuthorizeCode(context.Background(), &c.r)
 			assert.NoError(t, err)
 			assert.Equal(t, strings.Split(token, ".")[1], signature)
-			assert.Contains(t, token, "pocket_id_ac_")
+			assert.Contains(t, token, "pid_ac_")
 
 			for k, token := range []string{
 				token,
-				strings.TrimPrefix(token, "pocket_id_ac_"),
+				strings.TrimPrefix(token, "pid_ac_"),
 			} {
 				t.Run(fmt.Sprintf("prefix=%v", k == 0), func(t *testing.T) {
 					err = hmacshaStrategy.ValidateAuthorizeCode(context.Background(), &c.r, token)
@@ -190,4 +190,21 @@ func TestHMACAuthorizeCode(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHMACCustomTokenPrefix(t *testing.T) {
+	config := &fosite.Config{
+		GlobalSecret:         []byte("foobarfoobarfoobarfoobarfoobarfoobarfoobarfoobar"),
+		RefreshTokenLifespan: time.Hour,
+		TokenPrefix:          "custom",
+	}
+	strategy := oauth2.NewHMACSHAStrategy(&hmac.HMACStrategy{Config: config}, config)
+
+	token, _, err := strategy.GenerateRefreshToken(context.Background(), &hmacValidCase)
+	assert.NoError(t, err)
+	assert.True(t, strings.HasPrefix(token, "custom_rt_"))
+	assert.NoError(t, strategy.ValidateRefreshToken(context.Background(), &hmacValidCase, token))
+
+	// A token with the default prefix no longer validates once the prefix changed
+	assert.Error(t, strategy.ValidateRefreshToken(context.Background(), &hmacValidCase, "pid_rt_"+strings.TrimPrefix(token, "custom_rt_")))
 }

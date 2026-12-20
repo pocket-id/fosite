@@ -88,11 +88,11 @@ func TestHMACDeviceCode(t *testing.T) {
 			token, signature, err := hmacshaStrategyDefault.GenerateDeviceCode(context.TODO())
 			assert.NoError(t, err)
 			assert.Equal(t, strings.Split(token, ".")[1], signature)
-			assert.Contains(t, token, "pocket_id_dc_")
+			assert.Contains(t, token, "pid_dc_")
 
 			for k, token := range []string{
 				token,
-				strings.TrimPrefix(token, "pocket_id_dc_"),
+				strings.TrimPrefix(token, "pid_dc_"),
 			} {
 				t.Run(fmt.Sprintf("prefix=%v", k == 0), func(t *testing.T) {
 					err = hmacshaStrategyDefault.ValidateDeviceCode(context.TODO(), c.r, token)

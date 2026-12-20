@@ -73,6 +73,7 @@ type HMACSHAStrategyConfigurator interface {
 	fosite.RefreshTokenLifespanProvider
 	fosite.AuthorizeCodeLifespanProvider
 	fosite.TokenEntropyProvider
+	fosite.TokenPrefixProvider
 	fosite.GlobalSecretProvider
 	fosite.RotatedGlobalSecretsProvider
 	fosite.HMACHashingProvider

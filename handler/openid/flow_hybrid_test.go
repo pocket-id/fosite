@@ -30,7 +30,7 @@ import (
 
 var hmacStrategy = &compose.CommonStrategyProvider{CoreStrategy: oauth2.NewHMACSHAStrategy(
 	&hmac.HMACStrategy{Config: &fosite.Config{GlobalSecret: []byte("some-super-cool-secret-that-nobody-knows-nobody-knows")}},
-	nil,
+	&fosite.Config{},
 )}
 
 type mockOpenIDConnectTokenStrategyProvider struct {

@@ -176,6 +176,10 @@ type Config struct {
 	// Defaults to 32.
 	TokenEntropy int
 
+	// TokenPrefix is the prefix of opaque tokens, such as "pid" in "pid_rt_...".
+	// Defaults to "pid".
+	TokenPrefix string
+
 	// RedirectSecureChecker is a function that returns true if the provided URL can be securely used as a redirect URL.
 	RedirectSecureChecker func(context.Context, *url.URL) bool
 
@@ -531,6 +535,14 @@ func (c *Config) GetTokenEntropy(_ context.Context) int {
 		return 32
 	}
 	return c.TokenEntropy
+}
+
+// GetTokenPrefix returns the prefix of opaque tokens. Defaults to "pid".
+func (c *Config) GetTokenPrefix(_ context.Context) string {
+	if c.TokenPrefix == "" {
+		return "pid"
+	}
+	return c.TokenPrefix
 }
 
 // GetRedirectSecureChecker returns the checker to check if redirect URI is secure. Defaults to fosite.IsRedirectURISecure.
