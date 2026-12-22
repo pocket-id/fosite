@@ -63,10 +63,14 @@ func (f *Fosite) NewPushedAuthorizeRequest(ctx context.Context, r *http.Request)
 		return request, errorsx.WithStack(ErrInvalidRequest.WithHint("The request must not contain 'request_uri'."))
 	}
 
-	// For private_key_jwt or basic auth client authentication, "client_id" may not inside the form
-	// However this is required by NewAuthorizeRequest implementation
-	if len(r.Form.Get("client_id")) == 0 {
+	// newAuthorizeRequest reads the client from the form, where basic auth and private_key_jwt may leave it out
+	// A different one is refused, because the request would otherwise be pushed as a client that never authenticated
+	switch r.Form.Get("client_id") {
+	case "":
 		r.Form.Set("client_id", client.GetID())
+	case client.GetID():
+	default:
+		return request, errorsx.WithStack(ErrInvalidClient.WithHint("The 'client_id' does not match the authenticated client."))
 	}
 
 	// Validate as if this is a new authorize request

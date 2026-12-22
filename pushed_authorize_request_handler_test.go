@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,6 +18,7 @@ import (
 
 	. "github.com/pocket-id/fosite"
 	"github.com/pocket-id/fosite/internal"
+	"github.com/pocket-id/fosite/storage"
 )
 
 // Should pass
@@ -91,7 +93,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			expectedError: ErrInvalidRequest,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"invalid"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"invalid"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("1234"))).Return(nil)
 			},
 		},
@@ -107,7 +109,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			expectedError: ErrInvalidRequest,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"invalid"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"invalid"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("1234"))).Return(nil)
 			},
 		},
@@ -123,7 +125,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			expectedError: ErrInvalidRequest,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"invalid"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"invalid"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("1234"))).Return(nil)
 			},
 		},
@@ -140,7 +142,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			expectedError: ErrInvalidState,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("1234"))).Return(nil)
 			},
 		},
@@ -158,7 +160,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			expectedError: ErrInvalidState,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("1234"))).Return(nil)
 			},
 		},
@@ -176,7 +178,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			},
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("1234"))).Return(nil)
 			},
 			expectedError: ErrInvalidScope,
@@ -197,6 +199,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{
+					ID:            "1234",
 					ResponseTypes: []string{"code token"},
 					RedirectURIs:  []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"},
 					Audience: []string{"https://cloud.ory.sh/api"},
@@ -210,6 +213,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				State:         "strong-state",
 				Request: Request{
 					Client: &DefaultClient{
+						ID:            "1234",
 						ResponseTypes: []string{"code token"}, RedirectURIs: []string{"https://foo.bar/cb"},
 						Scopes:   []string{"foo", "bar"},
 						Audience: []string{"https://cloud.ory.sh/api"},
@@ -236,6 +240,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{
+					ID:            "1234",
 					ResponseTypes: []string{"code token"},
 					RedirectURIs:  []string{"https://foo.bar/cb"},
 					Scopes:        []string{"foo", "bar"},
@@ -250,6 +255,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				State:         "strong-state",
 				Request: Request{
 					Client: &DefaultClient{
+						ID:            "1234",
 						ResponseTypes: []string{"code token"}, RedirectURIs: []string{"https://foo.bar/cb"},
 						Scopes:   []string{"foo", "bar"},
 						Audience: []string{"https://cloud.ory.sh/api", "https://www.ory.com/api"},
@@ -276,6 +282,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{
+					ID:            "1234",
 					ResponseTypes: []string{"code token"},
 					RedirectURIs:  []string{"https://foo.bar/cb"},
 					Scopes:        []string{"foo", "bar"},
@@ -290,6 +297,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				State:         "strong-state",
 				Request: Request{
 					Client: &DefaultClient{
+						ID:            "1234",
 						ResponseTypes: []string{"code token"}, RedirectURIs: []string{"https://foo.bar/cb"},
 						Scopes:   []string{"foo", "bar"},
 						Audience: []string{"https://cloud.ory.sh/api", "https://www.ory.com/api"},
@@ -316,6 +324,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{
+					ID:            "1234",
 					ResponseTypes: []string{"code token"},
 					RedirectURIs:  []string{"https://foo.bar/cb"},
 					Scopes:        []string{"foo", "bar"},
@@ -330,6 +339,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				State:         "strong-state",
 				Request: Request{
 					Client: &DefaultClient{
+						ID:            "1234",
 						ResponseTypes: []string{"code token"}, RedirectURIs: []string{"https://foo.bar/cb"},
 						Scopes:   []string{"foo", "bar"},
 						Audience: []string{"test value"},
@@ -356,6 +366,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{
+					ID:            "1234",
 					ResponseTypes: []string{"code token"},
 					RedirectURIs:  []string{"web+application://callback"},
 					Scopes:        []string{"foo", "bar"},
@@ -370,6 +381,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				State:         "strong-state",
 				Request: Request{
 					Client: &DefaultClient{
+						ID:            "1234",
 						ResponseTypes: []string{"code token"}, RedirectURIs: []string{"web+application://callback"},
 						Scopes:   []string{"foo", "bar"},
 						Audience: []string{"https://cloud.ory.sh/api", "https://www.ory.com/api"},
@@ -396,6 +408,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{
+					ID:            "1234",
 					ResponseTypes: []string{"code token"},
 					RedirectURIs:  []string{"https://foo.bar/cb"},
 					Scopes:        []string{"foo", "bar"},
@@ -410,6 +423,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				State:         "strong-state",
 				Request: Request{
 					Client: &DefaultClient{
+						ID:            "1234",
 						ResponseTypes: []string{"code token"}, RedirectURIs: []string{"https://foo.bar/cb"},
 						Scopes:   []string{"foo", "bar"},
 						Audience: []string{"https://cloud.ory.sh/api", "https://www.ory.com/api"},
@@ -435,7 +449,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			},
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, ResponseTypes: []string{"code token"}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, ResponseTypes: []string{"code token"}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("1234"))).Return(nil)
 			},
 			expectedError: ErrUnsupportedResponseMode,
@@ -455,7 +469,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			},
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, ResponseTypes: []string{"code token"}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, ResponseTypes: []string{"code token"}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("1234"))).Return(nil)
 			},
 			expectedError: ErrUnsupportedResponseMode,
@@ -477,6 +491,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultResponseModeClient{
 					DefaultClient: &DefaultClient{
+						ID:            "1234",
 						RedirectURIs:  []string{"https://foo.bar/cb"},
 						Scopes:        []string{"foo", "bar"},
 						ResponseTypes: []string{"code token"},
@@ -506,6 +521,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultResponseModeClient{
 					DefaultClient: &DefaultClient{
+						ID:            "1234",
 						RedirectURIs:  []string{"https://foo.bar/cb"},
 						Scopes:        []string{"foo", "bar"},
 						ResponseTypes: []string{"code token"},
@@ -523,6 +539,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				Request: Request{
 					Client: &DefaultResponseModeClient{
 						DefaultClient: &DefaultClient{
+							ID:            "1234",
 							RedirectURIs:  []string{"https://foo.bar/cb"},
 							Scopes:        []string{"foo", "bar"},
 							ResponseTypes: []string{"code token"},
@@ -553,6 +570,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultResponseModeClient{
 					DefaultClient: &DefaultClient{
+						ID:            "1234",
 						RedirectURIs:  []string{"https://foo.bar/cb"},
 						Scopes:        []string{"foo", "bar"},
 						ResponseTypes: []string{"code"},
@@ -570,6 +588,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				Request: Request{
 					Client: &DefaultResponseModeClient{
 						DefaultClient: &DefaultClient{
+							ID:            "1234",
 							RedirectURIs:  []string{"https://foo.bar/cb"},
 							Scopes:        []string{"foo", "bar"},
 							ResponseTypes: []string{"code"},
@@ -600,6 +619,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
 				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultResponseModeClient{
 					DefaultClient: &DefaultClient{
+						ID:            "1234",
 						RedirectURIs:  []string{"https://foo.bar/cb"},
 						Scopes:        []string{"foo", "bar"},
 						ResponseTypes: []string{"code token"},
@@ -617,6 +637,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 				Request: Request{
 					Client: &DefaultResponseModeClient{
 						DefaultClient: &DefaultClient{
+							ID:            "1234",
 							RedirectURIs:  []string{"https://foo.bar/cb"},
 							Scopes:        []string{"foo", "bar"},
 							ResponseTypes: []string{"code token"},
@@ -646,7 +667,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			},
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, ResponseTypes: []string{"code token"}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, ResponseTypes: []string{"code token"}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("1234"))).Return(nil)
 			},
 			expectedError: ErrInvalidRequest.WithHint("The request must not contain 'request_uri'."),
@@ -667,7 +688,7 @@ func TestNewPushedAuthorizeRequest(t *testing.T) {
 			},
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).MaxTimes(2)
-				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, ResponseTypes: []string{"code token"}, Secret: []byte("1234")}, nil).MaxTimes(2)
+				clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{ID: "1234", RedirectURIs: []string{"https://foo.bar/cb"}, Scopes: []string{"foo", "bar"}, ResponseTypes: []string{"code token"}, Secret: []byte("1234")}, nil).MaxTimes(2)
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("1234")), gomock.Eq([]byte("4321"))).Return(fmt.Errorf("invalid hash"))
 			},
 			expectedError: ErrInvalidClient,
@@ -740,6 +761,7 @@ func TestNewPushedAuthorizeRequestUsesRedirectURIMatcher(t *testing.T) {
 
 	store.EXPECT().FositeClientManager().Return(clientManager).MaxTimes(2)
 	clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{
+		ID:            "1234",
 		RedirectURIs:  []string{"https://*.example.com/callback"},
 		ResponseTypes: []string{"code"},
 		Secret:        []byte("1234"),
@@ -787,6 +809,7 @@ func TestNewPushedAuthorizeRequestIgnoresUnknownScopes(t *testing.T) {
 
 	store.EXPECT().FositeClientManager().Return(clientManager).MaxTimes(2)
 	clientManager.EXPECT().GetClient(gomock.Any(), "1234").Return(&DefaultClient{
+		ID:            "1234",
 		RedirectURIs:  []string{"https://foo.bar/cb"},
 		ResponseTypes: []string{"code"},
 		Scopes:        []string{"openid", "profile", "email"},
@@ -798,4 +821,34 @@ func TestNewPushedAuthorizeRequestIgnoresUnknownScopes(t *testing.T) {
 	require.NoError(t, err)
 	// The unknown "phone" scope is dropped instead of failing the request.
 	require.Equal(t, Arguments{"openid", "profile"}, ar.GetRequestedScopes())
+}
+
+func TestNewPushedAuthorizeRequestRefusesAnotherClient(t *testing.T) {
+	store := storage.NewMemoryStore()
+	store.Clients["public"] = &DefaultClient{ID: "public", Public: true}
+	store.Clients["confidential"] = &DefaultClient{
+		ID:            "confidential",
+		Secret:        []byte("$2a$10$IxMdI6d.LIRZPpSfEwNoeu4rY3FhDREsxFJXikcgdRRAStxUlsuEO"), // = "foobar"
+		RedirectURIs:  []string{"https://foo.bar/cb"},
+		ResponseTypes: []string{"code"},
+	}
+	fosite := &Fosite{Store: store, Config: &Config{}}
+
+	push := func(clientID, secret string) error {
+		form := url.Values{
+			"client_id":     {"confidential"},
+			"redirect_uri":  {"https://foo.bar/cb"},
+			"response_type": {"code"},
+			"state":         {"strong-state"},
+		}
+		req, err := http.NewRequest(http.MethodPost, "/par", strings.NewReader(form.Encode()))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetBasicAuth(clientID, secret)
+		_, err = fosite.NewPushedAuthorizeRequest(NewContext(), req)
+		return err
+	}
+
+	require.NoError(t, push("confidential", "foobar"))
+	require.ErrorIs(t, push("public", ""), ErrInvalidClient)
 }
