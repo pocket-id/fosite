@@ -414,6 +414,9 @@ func (f *Fosite) authorizeRequestFromPAR(ctx context.Context, r *http.Request, r
 
 	// Hydrate the request but keep the client as it is now, since the pushed request carries the client as it was when it was pushed
 	client := request.Client
+
+	// Only the pushed parameters count, because anyone can add others to the link (RFC 9126 section 4)
+	clear(request.Form)
 	request.Merge(parRequest)
 	request.Client = client
 	request.RedirectURI = parRequest.GetRedirectURI()

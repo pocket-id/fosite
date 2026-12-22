@@ -160,3 +160,16 @@ func TestNewAuthorizeRequestNeverRedirectsAPushedRequestError(t *testing.T) {
 		})
 	}
 }
+
+func TestNewAuthorizeRequestIgnoresParametersThatWereNotPushed(t *testing.T) {
+	client := &DefaultClient{ID: "client", RedirectURIs: []string{"https://client.example/cb"}, Scopes: []string{"read"}, ResponseTypes: []string{"code"}}
+	store := storage.NewMemoryStore()
+	store.Clients[client.ID] = client
+	provider := &Fosite{Store: store, Config: &Config{ScopeStrategy: ExactScopeStrategy}}
+	pushedRequest(t, store, client, "https://client.example/cb", []string{"read"}, []string{"code"})
+
+	r := &http.Request{Form: url.Values{"client_id": {client.ID}, "request_uri": {parTestRequestURI}, "max_age": {"1"}}}
+	ar, err := provider.NewAuthorizeRequest(t.Context(), r)
+	require.NoError(t, err)
+	assert.Equal(t, url.Values{"response_type": {"code"}}, ar.GetRequestForm())
+}
