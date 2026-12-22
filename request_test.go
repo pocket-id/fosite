@@ -7,6 +7,7 @@ package fosite_test
 import (
 	"errors"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -34,6 +35,25 @@ func TestRequest(t *testing.T) {
 	assert.Equal(t, r.RequestedScope, r.GetRequestedScopes())
 	assert.Equal(t, r.Form, r.GetRequestForm())
 	assert.Equal(t, r.Session, r.GetSession())
+}
+
+func TestSetRequestedScopesRemovesDuplicates(t *testing.T) {
+	r := NewRequest()
+	r.SetRequestedScopes(Arguments{"openid", "email", "openid", "profile", "email"})
+	assert.Equal(t, Arguments{"openid", "email", "profile"}, r.GetRequestedScopes())
+}
+
+func TestSetRequestedScopesIsLinearInTheNumberOfScopes(t *testing.T) {
+	scopes := make(Arguments, 200_000)
+	for i := range scopes {
+		scopes[i] = strconv.Itoa(i)
+	}
+
+	start := time.Now()
+	r := NewRequest()
+	r.SetRequestedScopes(scopes)
+	assert.Len(t, r.GetRequestedScopes(), len(scopes))
+	assert.Less(t, time.Since(start), 10*time.Second, "comparing every pair of scopes takes far longer")
 }
 
 func TestRequestGetResource(t *testing.T) {

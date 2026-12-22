@@ -70,17 +70,11 @@ func (a *Request) GetRequestedScopes() Arguments {
 }
 
 func (a *Request) SetRequestedScopes(s Arguments) {
-	a.RequestedScope = nil
-	for _, scope := range s {
-		a.AppendRequestedScope(scope)
-	}
+	a.RequestedScope = removeDuplicates(s)
 }
 
 func (a *Request) SetRequestedAudience(s Arguments) {
-	a.RequestedAudience = nil
-	for _, scope := range s {
-		a.AppendRequestedAudience(scope)
-	}
+	a.RequestedAudience = removeDuplicates(s)
 }
 
 func (a *Request) AppendRequestedScope(scope string) {

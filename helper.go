@@ -27,6 +27,19 @@ func RemoveEmpty(args []string) (ret []string) {
 	return
 }
 
+// removeDuplicates keeps the first occurrence of every argument
+// It looks them up in a set, because an unauthenticated request can carry thousands of scopes and comparing all of them with each other takes quadratic time
+func removeDuplicates(args Arguments) (ret Arguments) {
+	seen := make(map[string]struct{}, len(args))
+	for _, arg := range args {
+		if _, ok := seen[arg]; !ok {
+			seen[arg] = struct{}{}
+			ret = append(ret, arg)
+		}
+	}
+	return ret
+}
+
 // EscapeJSONString does a poor man's JSON encoding. Useful when we do not want to use full JSON encoding
 // because we just had an error doing the JSON encoding. The characters that MUST be escaped: quotation mark,
 // reverse solidus, and the control characters (U+0000 through U+001F).
