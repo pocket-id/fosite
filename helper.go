@@ -6,6 +6,7 @@ package fosite
 
 import (
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 )
@@ -25,6 +26,22 @@ func RemoveEmpty(args []string) (ret []string) {
 		}
 	}
 	return
+}
+
+// parseRequestForm parses the parameters of a request to an endpoint that accepts both GET and POST
+// The parameters of a GET request are only in its URL, but ParseMultipartForm would also read them from a multipart body
+func parseRequestForm(r *http.Request) error {
+	if r.Method == http.MethodGet {
+		// Malformed parameters are skipped, like ParseMultipartForm does for a request without a multipart body
+		_ = r.ParseForm()
+		return nil
+	}
+
+	err := r.ParseMultipartForm(1 << 20)
+	if err != nil && err != http.ErrNotMultipart {
+		return err
+	}
+	return nil
 }
 
 // removeDuplicates keeps the first occurrence of every argument

@@ -31,7 +31,7 @@ func AccessTokenFromRequest(req *http.Request) string {
 	if len(split) != 2 || !strings.EqualFold(split[0], "bearer") {
 		// Nothing in Authorization header, try access_token
 		// Empty string returned if there's no such parameter
-		if err := req.ParseMultipartForm(1 << 20); err != nil && err != http.ErrNotMultipart {
+		if err := parseRequestForm(req); err != nil {
 			return ""
 		}
 		return req.Form.Get("access_token")
