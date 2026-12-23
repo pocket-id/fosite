@@ -193,14 +193,14 @@ func TestWriteAuthorizeResponse(t *testing.T) {
 				redir, _ := url.Parse("https://foobar.com/?foo=bar")
 				ar.EXPECT().GetRedirectURI().Return(redir)
 				ar.EXPECT().GetResponseMode().Return(ResponseModeFormPost)
-				resp.EXPECT().GetHeader().Return(http.Header{"X-Bar": {"baz"}})
+				resp.EXPECT().GetHeader().Return(http.Header{"Content-Type": {"text/plain"}})
 				resp.EXPECT().GetParameters().Return(url.Values{"code": {"poz65kqoneu"}, "state": {"qm6dnsrn"}})
 
 				rw.EXPECT().Header().Return(header).AnyTimes()
 				rw.EXPECT().Write(gomock.Any()).AnyTimes()
 			},
 			expect: func() {
-				assert.Equal(t, "text/html;charset=UTF-8", header.Get("Content-Type"))
+				assert.Equal(t, []string{"text/html;charset=UTF-8"}, header.Values("Content-Type"))
 			},
 		},
 	} {
