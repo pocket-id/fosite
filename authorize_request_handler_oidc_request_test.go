@@ -503,13 +503,13 @@ func TestAuthorizeRequestParametersFromMLDSARequestObject(t *testing.T) {
 				d:               "ML-DSA-65 request object naming the ML-DSA-87 key",
 				client:          client("ML-DSA-65"),
 				object:          mustSignRequestObject(t, claims, jwa.MLDSA65(), mldsa65, "pq-87"),
-				expectErrReason: "Unable to retrieve ML-DSA signing key from OAuth 2.0 Client. Unable to find ML-DSA public key with use='sig' for kid 'pq-87' in JSON Web Key Set.",
+				expectErrReason: "Unable to retrieve ML-DSA signing key from OAuth 2.0 Client. Unable to find ML-DSA public key for signatures with kid 'pq-87' in JSON Web Key Set.",
 			},
 			{
 				d:               "ML-DSA-65 request object naming the RSA key",
 				client:          client("ML-DSA-65"),
 				object:          mustSignRequestObject(t, claims, jwa.MLDSA65(), mldsa65, "rsa"),
-				expectErrReason: "Unable to retrieve ML-DSA signing key from OAuth 2.0 Client. Unable to find ML-DSA public key with use='sig' for kid 'rsa' in JSON Web Key Set.",
+				expectErrReason: "Unable to retrieve ML-DSA signing key from OAuth 2.0 Client. Unable to find ML-DSA public key for signatures with kid 'rsa' in JSON Web Key Set.",
 			},
 			{
 				d:               "ML-DSA-65 request object signed by another key",

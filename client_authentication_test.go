@@ -293,6 +293,18 @@ func TestAuthenticateClient(t *testing.T) {
 			r: new(http.Request),
 		},
 		{
+			d:      "should pass with a key that does not name its use",
+			client: &DefaultOpenIDConnectClient{DefaultClient: &DefaultClient{ID: "bar"}, JSONWebKeys: gen.MustJWKSet(gen.MustJWK(&rsaKey.PublicKey, "kid-foo", "", "")), TokenEndpointAuthMethod: "private_key_jwt"},
+			form: url.Values{"client_assertion": {mustGenerateRSAAssertion(t, jwt.MapClaims{
+				"sub": "bar",
+				"exp": time.Now().Add(time.Hour).Unix(),
+				"iss": "bar",
+				"jti": "12345",
+				"aud": "token-url",
+			}, rsaKey, "kid-foo")}, "client_assertion_type": []string{at}},
+			r: new(http.Request),
+		},
+		{
 			d:      "should pass with proper ECDSA assertion when JWKs are set within the client and client_id is not set in the request",
 			client: &DefaultOpenIDConnectClient{DefaultClient: &DefaultClient{ID: "bar", Secret: barSecret}, JSONWebKeys: ecdsaJwks, TokenEndpointAuthMethod: "private_key_jwt", TokenEndpointAuthSigningAlgorithm: "ES256"},
 			form: url.Values{"client_assertion": {mustGenerateECDSAAssertion(t, jwt.MapClaims{

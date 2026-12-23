@@ -349,7 +349,7 @@ func (f *Fosite) checkClientSecret(ctx context.Context, client Client, clientSec
 }
 
 // findPublicKey returns the public key of a set that verifies the token: the key must have the token's key ID, if the token has one,
-// be marked for signatures, and support the token's algorithm
+// not be marked for anything but signatures, and support the token's algorithm
 func findPublicKey(t *jwt.Token, set jwk.Set) (interface{}, error) {
 	if set == nil || set.Len() == 0 {
 		return nil, errorsx.WithStack(ErrInvalidRequest.WithHintf("The retrieved JSON Web Key Set does not contain any key."))
@@ -369,7 +369,7 @@ func findPublicKey(t *jwt.Token, set jwk.Set) (interface{}, error) {
 
 	for _, key := range keys {
 		use, _ := key.KeyUsage()
-		if use != "sig" {
+		if use != "" && use != "sig" {
 			continue
 		}
 
@@ -378,7 +378,7 @@ func findPublicKey(t *jwt.Token, set jwk.Set) (interface{}, error) {
 		}
 	}
 
-	return nil, errorsx.WithStack(ErrInvalidRequest.WithHintf("Unable to find %s public key with use='sig' for kid '%s' in JSON Web Key Set.", keyTypeName(t.Method), kid))
+	return nil, errorsx.WithStack(ErrInvalidRequest.WithHintf("Unable to find %s public key for signatures with kid '%s' in JSON Web Key Set.", keyTypeName(t.Method), kid))
 }
 
 func clientCredentialsFromRequest(r *http.Request, form url.Values) (clientID, clientSecret string, err error) {
