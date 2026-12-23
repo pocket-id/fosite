@@ -95,7 +95,6 @@ type Handler struct {
 		fosite.GrantTypeJWTBearerIDOptionalProvider
 		fosite.GrantTypeJWTBearerIssuedDateOptionalProvider
 		fosite.GetJWTMaxDurationProvider
-		fosite.AudienceStrategyProvider
 		fosite.ScopeStrategyProvider
 	}
 }
@@ -179,21 +178,7 @@ func (c *Handler) HandleTokenEndpointRequest(ctx context.Context, request fosite
 		request.GrantScope(scope)
 	}
 
-	// The audience of the assertion JWT identifies this authorization server (RFC 7523
-	// section 3), not the resource the access token is for, so it is omitted from the
-	// access token unless the deployment opts into the legacy copy behavior. Config is an
-	// optional interface here to avoid widening fosite.Configurator; at runtime it is always
-	// implemented (the default provider omits by default).
-	omitAudience := true
-	if p, ok := c.Config.(fosite.GrantTypeJWTBearerOmitAssertionAudienceProvider); ok {
-		omitAudience = p.GetGrantTypeJWTBearerOmitAssertionAudience(ctx)
-	}
-	if !omitAudience {
-		audiences, _ := claims.Audience()
-		for _, audience := range audiences {
-			request.GrantAudience(audience)
-		}
-	}
+	// The audience of the assertion names this authorization server (RFC 7523 section 3) and not a resource, so it is not granted to the access token
 
 	session, err := c.getSessionFromRequest(request)
 	if err != nil {

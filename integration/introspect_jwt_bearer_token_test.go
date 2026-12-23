@@ -206,7 +206,7 @@ func (s *introspectJWTBearerTokenSuite) assertSuccessResponse(
 	assert.Equal(t, response.Subject, subject)
 	assert.NotEmpty(t, response.ExpiresAt)
 	assert.NotEmpty(t, response.IssuedAt)
-	assert.Equal(t, response.Audience, s.audience)
+	assert.Empty(t, response.Audience, "the audience of the assertion names the authorization server and must not be granted")
 
 	tokenDuration := time.Unix(response.ExpiresAt, 0).Sub(time.Unix(response.IssuedAt, 0))
 	assert.Less(t, int64(tokenDuration), int64(time.Hour+time.Minute))
