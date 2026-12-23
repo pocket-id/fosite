@@ -62,8 +62,8 @@ func TestRefreshTokenFlow(t *testing.T) {
 		ID:            "refresh-client",
 		Secret:        []byte(`$2a$10$IxMdI6d.LIRZPpSfEwNoeu4rY3FhDREsxFJXikcgdRRAStxUlsuEO`), // = "foobar"
 		RedirectURIs:  []string{ts.URL + "/callback"},
-		ResponseTypes: []string{"id_token", "code", "token", "token code", "id_token code", "token id_token", "token code id_token"},
-		GrantTypes:    []string{"implicit", "refresh_token", "authorization_code", "password", "client_credentials"},
+		ResponseTypes: []string{"code"},
+		GrantTypes:    []string{"refresh_token", "authorization_code", "password", "client_credentials"},
 		Scopes:        []string{"fosite", "offline", "openid"},
 		Audience:      []string{"https://www.ory.com/api"},
 	}

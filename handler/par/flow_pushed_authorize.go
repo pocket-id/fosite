@@ -37,7 +37,7 @@ func (c *PushedAuthorizeHandler) HandlePushedAuthorizeEndpointRequest(ctx contex
 		return errorsx.WithStack(fosite.ErrServerError.WithHint(fosite.ErrorPARNotSupported).WithDebug(fosite.DebugPARConfigMissing))
 	}
 
-	if !ar.GetResponseTypes().HasOneOf("token", "code", "id_token") {
+	if !ar.GetResponseTypes().Has("code") {
 		return nil
 	}
 

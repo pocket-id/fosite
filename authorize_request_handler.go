@@ -243,10 +243,6 @@ func (f *Fosite) validateAuthorizeRedirectURI(ctx context.Context, request *Auth
 	// This ensures that the 'redirect_uri' parameter is present for OpenID Connect 1.0 authorization requests as per:
 	//
 	// Authorization Code Flow - https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest
-	// Implicit Flow - https://openid.net/specs/openid-connect-core-1_0.html#ImplicitAuthRequest
-	// Hybrid Flow - https://openid.net/specs/openid-connect-core-1_0.html#HybridAuthRequest
-	//
-	// Note: as per the Hybrid Flow documentation the Hybrid Flow has the same requirements as the Authorization Code Flow.
 	if len(rawRedirURI) == 0 && request.GetRequestedScopes().Has("openid") {
 		return errorsx.WithStack(ErrInvalidRequest.WithHint("The 'redirect_uri' parameter is required when using OpenID Connect 1.0."))
 	}
@@ -591,7 +587,7 @@ func (f *Fosite) newAuthorizeRequest(ctx context.Context, r *http.Request, isPAR
 		if request.ResponseTypes.ExactOne("code") {
 			request.SetDefaultResponseMode(ResponseModeQuery)
 		} else {
-			// If the response type is not `code` it is an implicit/hybrid (fragment) response mode.
+			// Any other response type comes from a handler of the application and may return tokens, which must not end up in the query
 			request.SetDefaultResponseMode(ResponseModeFragment)
 		}
 	}

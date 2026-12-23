@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -61,44 +60,10 @@ func TestAuthorizeResponseModes(t *testing.T) {
 		description  string
 		setup        func()
 		check        func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, err map[string]string)
-		responseType string
 		responseMode string
 	}{
 		{
-			description:  "Should give err because implicit grant with response mode query",
-			responseType: "id_token%20token",
-			responseMode: "query",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-				responseModeClient.ResponseModes = []fosite.ResponseModeType{fosite.ResponseModeQuery}
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, err map[string]string) {
-				assert.NotEmpty(t, err["ErrorField"])
-				assert.NotEmpty(t, err["DescriptionField"])
-				assert.Equal(t, "Insecure response_mode 'query' for the response_type '[id_token token]'.", err["HintField"])
-			},
-		},
-		{
-			description:  "Should pass implicit grant with response mode form_post",
-			responseType: "id_token%20token",
-			responseMode: "form_post",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-				responseModeClient.ResponseModes = []fosite.ResponseModeType{fosite.ResponseModeFormPost}
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, err map[string]string) {
-				assert.EqualValues(t, state, stateFromServer)
-				assert.NotEmpty(t, token.TokenType)
-				assert.NotEmpty(t, token.AccessToken)
-				assert.NotEmpty(t, token.Expiry)
-				assert.NotEmpty(t, iDToken)
-			},
-		},
-		{
 			description:  "Should fail because response mode form_post is not allowed by the client",
-			responseType: "id_token%20token",
 			responseMode: "form_post",
 			setup: func() {
 				state = "12345678901234567890"
@@ -113,7 +78,6 @@ func TestAuthorizeResponseModes(t *testing.T) {
 		},
 		{
 			description:  "Should fail because response mode form_post is not allowed by the client without legacy format",
-			responseType: "id_token%20token",
 			responseMode: "form_post",
 			setup: func() {
 				state = "12345678901234567890"
@@ -130,7 +94,6 @@ func TestAuthorizeResponseModes(t *testing.T) {
 		},
 		{
 			description:  "Should pass Authorization code grant test with response mode fragment",
-			responseType: "code",
 			responseMode: "fragment",
 			setup: func() {
 				state = "12345678901234567890"
@@ -143,7 +106,6 @@ func TestAuthorizeResponseModes(t *testing.T) {
 		},
 		{
 			description:  "Should pass Authorization code grant test with response mode form_post",
-			responseType: "code",
 			responseMode: "form_post",
 			setup: func() {
 				state = "12345678901234567890"
@@ -152,65 +114,12 @@ func TestAuthorizeResponseModes(t *testing.T) {
 			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, err map[string]string) {
 				assert.EqualValues(t, state, stateFromServer)
 				assert.NotEmpty(t, code)
-			},
-		},
-		{
-			description:  "Should fail Hybrid grant test with query",
-			responseType: "token%20code",
-			responseMode: "query",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-				responseModeClient.ResponseModes = []fosite.ResponseModeType{fosite.ResponseModeQuery}
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, err map[string]string) {
-				//assert.EqualValues(t, state, stateFromServer)
-				assert.NotEmpty(t, err["ErrorField"])
-				assert.NotEmpty(t, err["DescriptionField"])
-				assert.Equal(t, "Insecure response_mode 'query' for the response_type '[token code]'.", err["HintField"])
-			},
-		},
-		{
-			description:  "Should fail Hybrid grant test with query without legacy fields",
-			responseType: "token%20code",
-			responseMode: "query",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-				responseModeClient.ResponseModes = []fosite.ResponseModeType{fosite.ResponseModeQuery}
-				f.(*fosite.Fosite).Config.(*fosite.Config).UseLegacyErrorFormat = false
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, err map[string]string) {
-				f.(*fosite.Fosite).Config.(*fosite.Config).UseLegacyErrorFormat = true // reset
-
-				//assert.EqualValues(t, state, stateFromServer)
-				assert.NotEmpty(t, err["ErrorField"])
-				assert.Contains(t, err["DescriptionField"], "Insecure response_mode 'query' for the response_type '[token code]'.")
-				assert.Empty(t, err["HintField"])
-				assert.Empty(t, err["DebugField"])
-			},
-		},
-		{
-			description:  "Should pass Hybrid grant test with form_post",
-			responseType: "token%20code",
-			responseMode: "form_post",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-				responseModeClient.ResponseModes = []fosite.ResponseModeType{fosite.ResponseModeFormPost}
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, err map[string]string) {
-				assert.EqualValues(t, state, stateFromServer)
-				assert.NotEmpty(t, code)
-				assert.NotEmpty(t, token.TokenType)
-				assert.NotEmpty(t, token.AccessToken)
-				assert.NotEmpty(t, token.Expiry)
 			},
 		},
 	} {
 		t.Run(fmt.Sprintf("case=%d/description=%s", k, c.description), func(t *testing.T) {
 			c.setup()
-			authURL := strings.Replace(oauthClient.AuthCodeURL(state, goauth.SetAuthURLParam("response_mode", c.responseMode), goauth.SetAuthURLParam("nonce", "111111111")), "response_type=code", "response_type="+c.responseType, -1)
+			authURL := oauthClient.AuthCodeURL(state, goauth.SetAuthURLParam("response_mode", c.responseMode), goauth.SetAuthURLParam("nonce", "111111111"))
 
 			var (
 				callbackURL *url.URL

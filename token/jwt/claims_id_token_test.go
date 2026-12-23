@@ -33,7 +33,6 @@ func TestIDTokenClaimsToMap(t *testing.T) {
 		AuthTime:                            time.Now().UTC(),
 		RequestedAt:                         time.Now().UTC(),
 		AccessTokenHash:                     "foobar",
-		CodeHash:                            "barfoo",
 		AuthenticationContextClassReference: "acr",
 		AuthenticationMethodsReferences:     []string{"amr"},
 		Extra: map[string]interface{}{
@@ -52,7 +51,6 @@ func TestIDTokenClaimsToMap(t *testing.T) {
 		"foo":       idTokenClaims.Extra["foo"],
 		"baz":       idTokenClaims.Extra["baz"],
 		"at_hash":   idTokenClaims.AccessTokenHash,
-		"c_hash":    idTokenClaims.CodeHash,
 		"auth_time": idTokenClaims.AuthTime.Unix(),
 		"acr":       idTokenClaims.AuthenticationContextClassReference,
 		"amr":       idTokenClaims.AuthenticationMethodsReferences,
@@ -70,7 +68,6 @@ func TestIDTokenClaimsToMap(t *testing.T) {
 		"foo":       idTokenClaims.Extra["foo"],
 		"baz":       idTokenClaims.Extra["baz"],
 		"at_hash":   idTokenClaims.AccessTokenHash,
-		"c_hash":    idTokenClaims.CodeHash,
 		"auth_time": idTokenClaims.AuthTime.Unix(),
 		"acr":       idTokenClaims.AuthenticationContextClassReference,
 		"amr":       idTokenClaims.AuthenticationMethodsReferences,

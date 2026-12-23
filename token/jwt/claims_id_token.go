@@ -23,7 +23,6 @@ type IDTokenClaims struct {
 	AccessTokenHash                     string                 `json:"at_hash"`
 	AuthenticationContextClassReference string                 `json:"acr"`
 	AuthenticationMethodsReferences     []string               `json:"amr"`
-	CodeHash                            string                 `json:"c_hash"`
 	Extra                               map[string]interface{} `json:"ext"`
 }
 
@@ -83,12 +82,6 @@ func (c *IDTokenClaims) ToMap() map[string]interface{} {
 		ret["at_hash"] = c.AccessTokenHash
 	} else {
 		delete(ret, "at_hash")
-	}
-
-	if len(c.CodeHash) > 0 {
-		ret["c_hash"] = c.CodeHash
-	} else {
-		delete(ret, "c_hash")
 	}
 
 	if !c.AuthTime.IsZero() {

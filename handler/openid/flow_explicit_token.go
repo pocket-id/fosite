@@ -57,13 +57,6 @@ func (c *ExplicitHandler) PopulateTokenEndpointResponse(ctx context.Context, req
 
 	claims.AccessTokenHash = c.GetAccessTokenHash(ctx, requester, responder)
 
-	// The response type `id_token` is only required when performing the implicit or hybrid flow, see:
-	// https://openid.net/specs/openid-connect-registration-1_0.html
-	//
-	// if !requester.GetClient().GetResponseTypes().Has("id_token") {
-	// 	return errorsx.WithStack(fosite.ErrInvalidGrant.WithDebug("The client is not allowed to use response type id_token"))
-	// }
-
 	idTokenLifespan := fosite.GetEffectiveLifespan(requester.GetClient(), fosite.GrantTypeAuthorizationCode, fosite.IDToken, c.Config.GetIDTokenLifespan(ctx))
 	return c.IssueExplicitIDToken(ctx, idTokenLifespan, authorize, responder)
 }

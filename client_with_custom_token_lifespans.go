@@ -22,22 +22,17 @@ type ClientWithCustomTokenLifespans interface {
 // token types that may be issued for the client. This configuration takes
 // precedence over fosite's instance-wide default lifespan, but it may be
 // overridden by a session's expires_at claim.
-//
-// The OIDC Hybrid grant type inherits token lifespan configuration from the implicit grant.
 type ClientLifespanConfig struct {
 	AuthorizationCodeGrantAccessTokenLifespan  *time.Duration `json:"authorization_code_grant_access_token_lifespan"`
 	AuthorizationCodeGrantIDTokenLifespan      *time.Duration `json:"authorization_code_grant_id_token_lifespan"`
 	AuthorizationCodeGrantRefreshTokenLifespan *time.Duration `json:"authorization_code_grant_refresh_token_lifespan"`
 	ClientCredentialsGrantAccessTokenLifespan  *time.Duration `json:"client_credentials_grant_access_token_lifespan"`
-	ImplicitGrantAccessTokenLifespan           *time.Duration `json:"implicit_grant_access_token_lifespan"`
-	ImplicitGrantIDTokenLifespan               *time.Duration `json:"implicit_grant_id_token_lifespan"`
 	JwtBearerGrantAccessTokenLifespan          *time.Duration `json:"jwt_bearer_grant_access_token_lifespan"`
 	PasswordGrantAccessTokenLifespan           *time.Duration `json:"password_grant_access_token_lifespan"`
 	PasswordGrantRefreshTokenLifespan          *time.Duration `json:"password_grant_refresh_token_lifespan"`
 	RefreshTokenGrantIDTokenLifespan           *time.Duration `json:"refresh_token_grant_id_token_lifespan"`
 	RefreshTokenGrantAccessTokenLifespan       *time.Duration `json:"refresh_token_grant_access_token_lifespan"`
 	RefreshTokenGrantRefreshTokenLifespan      *time.Duration `json:"refresh_token_grant_refresh_token_lifespan"`
-	//Hybrid grant tokens are not independently configurable, see the comment above.
 }
 
 type DefaultClientWithCustomTokenLifespans struct {
@@ -70,12 +65,6 @@ func (c *DefaultClientWithCustomTokenLifespans) GetEffectiveLifespan(gt GrantTyp
 	} else if gt == GrantTypeClientCredentials {
 		if tt == AccessToken {
 			cl = c.TokenLifespans.ClientCredentialsGrantAccessTokenLifespan
-		}
-	} else if gt == GrantTypeImplicit {
-		if tt == AccessToken {
-			cl = c.TokenLifespans.ImplicitGrantAccessTokenLifespan
-		} else if tt == IDToken {
-			cl = c.TokenLifespans.ImplicitGrantIDTokenLifespan
 		}
 	} else if gt == GrantTypeJWTBearer {
 		if tt == AccessToken {

@@ -77,7 +77,6 @@ func ComposeAllEnabled(config *fosite.Config, storage fosite.Storage, key interf
 			Signer:            &jwt.DefaultSigner{GetPrivateKey: keyGetter},
 		},
 		OAuth2AuthorizeExplicitFactory,
-		OAuth2AuthorizeImplicitFactory,
 		OAuth2ClientCredentialsGrantFactory,
 		OAuth2RefreshTokenGrantFactory,
 		OAuth2ResourceOwnerPasswordCredentialsFactory,
@@ -86,8 +85,6 @@ func ComposeAllEnabled(config *fosite.Config, storage fosite.Storage, key interf
 		RFC8628DeviceAuthorizationTokenFactory,
 
 		OpenIDConnectExplicitFactory,
-		OpenIDConnectImplicitFactory,
-		OpenIDConnectHybridFactory,
 		OpenIDConnectRefreshFactory,
 		OpenIDConnectDeviceFactory,
 

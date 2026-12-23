@@ -58,16 +58,6 @@ func OAuth2RefreshTokenGrantFactory(config fosite.Configurator, storage fosite.S
 	}
 }
 
-// OAuth2AuthorizeImplicitFactory creates an OAuth2 implicit grant ("authorize implicit flow") handler and registers
-// an access token, refresh token and authorize code validator.
-func OAuth2AuthorizeImplicitFactory(config fosite.Configurator, storage fosite.Storage, strategy interface{}) interface{} {
-	return &oauth2.AuthorizeImplicitGrantHandler{
-		Strategy: strategy.(oauth2.AccessTokenStrategyProvider),
-		Storage:  storage.(oauth2.AccessTokenStorageProvider),
-		Config:   config,
-	}
-}
-
 // OAuth2ResourceOwnerPasswordCredentialsFactory creates an OAuth2 resource owner password credentials grant handler and registers
 // an access token, refresh token and authorize code validator.
 //

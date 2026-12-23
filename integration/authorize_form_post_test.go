@@ -63,33 +63,6 @@ func TestAuthorizeFormPostResponseMode(t *testing.T) {
 	var state string
 	for k, c := range []formPostTestCase{
 		{
-			description:  "implicit grant #1 test with form_post",
-			responseType: "id_token%20token",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, cparam url.Values, err map[string]string) {
-				assert.EqualValues(t, state, stateFromServer)
-				assert.NotEmpty(t, token.TokenType)
-				assert.NotEmpty(t, token.AccessToken)
-				assert.NotEmpty(t, token.Expiry)
-				assert.NotEmpty(t, iDToken)
-			},
-		},
-		{
-			description:  "implicit grant #2 test with form_post",
-			responseType: "id_token",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, cparam url.Values, err map[string]string) {
-				assert.EqualValues(t, state, stateFromServer)
-				assert.NotEmpty(t, iDToken)
-			},
-		},
-		{
 			description:  "Authorization code grant test with form_post",
 			responseType: "code",
 			setup: func() {
@@ -98,50 +71,6 @@ func TestAuthorizeFormPostResponseMode(t *testing.T) {
 			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, cparam url.Values, err map[string]string) {
 				assert.EqualValues(t, state, stateFromServer)
 				assert.NotEmpty(t, code)
-			},
-		},
-		{
-			description:  "Hybrid #1 grant test with form_post",
-			responseType: "token%20code",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, cparam url.Values, err map[string]string) {
-				assert.EqualValues(t, state, stateFromServer)
-				assert.NotEmpty(t, code)
-				assert.NotEmpty(t, token.TokenType)
-				assert.NotEmpty(t, token.AccessToken)
-				assert.NotEmpty(t, token.Expiry)
-			},
-		},
-		{
-			description:  "Hybrid #2 grant test with form_post",
-			responseType: "token%20id_token%20code",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, cparam url.Values, err map[string]string) {
-				assert.EqualValues(t, state, stateFromServer)
-				assert.NotEmpty(t, code)
-				assert.NotEmpty(t, iDToken)
-				assert.NotEmpty(t, token.TokenType)
-				assert.NotEmpty(t, token.AccessToken)
-				assert.NotEmpty(t, token.Expiry)
-			},
-		},
-		{
-			description:  "Hybrid #3 grant test with form_post",
-			responseType: "id_token%20code",
-			setup: func() {
-				state = "12345678901234567890"
-				oauthClient.Scopes = []string{"openid"}
-			},
-			check: func(t *testing.T, stateFromServer string, code string, token goauth.Token, iDToken string, cparam url.Values, err map[string]string) {
-				assert.EqualValues(t, state, stateFromServer)
-				assert.NotEmpty(t, code)
-				assert.NotEmpty(t, iDToken)
 			},
 		},
 		{

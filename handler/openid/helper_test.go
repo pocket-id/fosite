@@ -13,7 +13,6 @@ import (
 	"github.com/pocket-id/fosite/handler/openid"
 	"github.com/pocket-id/fosite/internal/gen"
 
-	"github.com/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	gomock "go.uber.org/mock/gomock"
 
@@ -21,6 +20,14 @@ import (
 	"github.com/pocket-id/fosite/internal"
 	"github.com/pocket-id/fosite/token/jwt"
 )
+
+type mockOpenIDConnectTokenStrategyProvider struct {
+	strategy openid.DefaultStrategy
+}
+
+func (p mockOpenIDConnectTokenStrategyProvider) OpenIDConnectTokenStrategy() openid.OpenIDConnectTokenStrategy {
+	return p.strategy
+}
 
 var stratProvider = mockOpenIDConnectTokenStrategyProvider{
 	strategy: openid.DefaultStrategy{
@@ -33,56 +40,6 @@ var stratProvider = mockOpenIDConnectTokenStrategyProvider{
 			MinParameterEntropy: fosite.MinParameterEntropy,
 		},
 	},
-}
-
-var fooErr = errors.New("foo")
-
-func TestGenerateIDToken(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	chgen := internal.NewMockOpenIDConnectTokenStrategy(ctrl)
-	chgenp := internal.NewMockOpenIDConnectTokenStrategyProvider(ctrl)
-	t.Cleanup(ctrl.Finish)
-
-	ar := fosite.NewAccessRequest(nil)
-	sess := &openid.DefaultSession{
-		Claims: &jwt.IDTokenClaims{
-			Subject: "peter",
-		},
-		Headers: &jwt.Headers{},
-	}
-	h := &openid.IDTokenHandleHelper{IDTokenStrategy: chgenp}
-
-	for k, c := range []struct {
-		description string
-		setup       func()
-		expectErr   error
-	}{
-		{
-			description: "should fail because generator failed",
-			setup: func() {
-				ar.Form.Set("nonce", "11111111111111111111111111111111111")
-				ar.SetSession(sess)
-				chgenp.EXPECT().OpenIDConnectTokenStrategy().Return(chgen).Times(1)
-				chgen.EXPECT().GenerateIDToken(gomock.Any(), time.Duration(0), ar).Return("", fooErr)
-			},
-			expectErr: fooErr,
-		},
-		{
-			description: "should pass",
-			setup: func() {
-				chgenp.EXPECT().OpenIDConnectTokenStrategy().Return(chgen).Times(1)
-				chgen.EXPECT().GenerateIDToken(gomock.Any(), time.Duration(0), ar).AnyTimes().Return("asdf", nil)
-			},
-		},
-	} {
-		c.setup()
-		token, err := openid.CallGenerateIDToken(context.Background(), time.Duration(0), ar, h)
-		assert.True(t, err == c.expectErr, "(%d) %s\n%s\n%s", k, c.description, err, c.expectErr)
-		if err == nil {
-			assert.NotEmpty(t, token, "(%d) %s", k, c.description)
-		}
-		t.Logf("Passed test case %d", k)
-	}
 }
 
 func TestIssueExplicitToken(t *testing.T) {
@@ -99,23 +56,6 @@ func TestIssueExplicitToken(t *testing.T) {
 	resp.EXPECT().SetExtra("id_token", gomock.Any())
 	h := &openid.IDTokenHandleHelper{IDTokenStrategy: stratProvider}
 	err := h.IssueExplicitIDToken(context.Background(), time.Duration(0), ar, resp)
-	assert.NoError(t, err)
-}
-
-func TestIssueImplicitToken(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	resp := internal.NewMockAuthorizeResponder(ctrl)
-	t.Cleanup(ctrl.Finish)
-
-	ar := fosite.NewAuthorizeRequest()
-	ar.Form = url.Values{"nonce": {"111111111111"}}
-	ar.SetSession(&openid.DefaultSession{Claims: &jwt.IDTokenClaims{
-		Subject: "peter",
-	}, Headers: &jwt.Headers{}})
-
-	resp.EXPECT().AddParameter("id_token", gomock.Any())
-	h := &openid.IDTokenHandleHelper{IDTokenStrategy: stratProvider}
-	err := h.IssueImplicitIDToken(context.Background(), time.Duration(0), ar, resp)
 	assert.NoError(t, err)
 }
 

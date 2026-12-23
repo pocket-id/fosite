@@ -26,8 +26,6 @@ var TestLifespans fosite.ClientLifespanConfig = fosite.ClientLifespanConfig{
 	AuthorizationCodeGrantIDTokenLifespan:      new(32 * time.Hour),
 	AuthorizationCodeGrantRefreshTokenLifespan: new(33 * time.Hour),
 	ClientCredentialsGrantAccessTokenLifespan:  new(34 * time.Hour),
-	ImplicitGrantAccessTokenLifespan:           new(35 * time.Hour),
-	ImplicitGrantIDTokenLifespan:               new(36 * time.Hour),
 	JwtBearerGrantAccessTokenLifespan:          new(37 * time.Hour),
 	PasswordGrantAccessTokenLifespan:           new(38 * time.Hour),
 	PasswordGrantRefreshTokenLifespan:          new(39 * time.Hour),

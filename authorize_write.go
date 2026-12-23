@@ -32,7 +32,6 @@ func (f *Fosite) WriteAuthorizeResponse(ctx context.Context, rw http.ResponseWri
 		WriteAuthorizeFormPostResponse(redir.String(), resp.GetParameters(), GetPostFormHTMLTemplate(ctx, f), rw)
 		return
 	case ResponseModeQuery, ResponseModeDefault:
-		// Explicit grants
 		q := redir.Query()
 		rq := resp.GetParameters()
 		for k := range rq {
@@ -42,7 +41,6 @@ func (f *Fosite) WriteAuthorizeResponse(ctx context.Context, rw http.ResponseWri
 		sendRedirect(redir.String(), rw)
 		return
 	case ResponseModeFragment:
-		// Implicit grants
 		// The endpoint URI MUST NOT include a fragment component.
 		redir.Fragment = ""
 

@@ -162,12 +162,6 @@ func TestClientMetadataDocument_Validate(t *testing.T) {
 		doc := valid()
 		doc.RedirectURIs = nil
 		require.Error(t, doc.Validate(id), "authorization_code is the RFC 7591 default grant type")
-
-		doc2 := valid()
-		doc2.RedirectURIs = nil
-		doc2.GrantTypes = []string{"implicit"}
-		doc2.ResponseTypes = []string{"token"}
-		require.Error(t, doc2.Validate(id))
 	})
 
 	t.Run("non-redirect grants do not require redirect_uris", func(t *testing.T) {

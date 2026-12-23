@@ -60,9 +60,6 @@ func (c *OpenIDConnectRefreshHandler) HandleTokenEndpointRequest(ctx context.Con
 	// This will be recomputed in PopulateTokenEndpointResponse
 	sess.IDTokenClaims().AccessTokenHash = ""
 
-	// We are not issuing a code so there is no need for this field.
-	sess.IDTokenClaims().CodeHash = ""
-
 	return nil
 }
 
@@ -99,7 +96,6 @@ func (c *OpenIDConnectRefreshHandler) PopulateTokenEndpointResponse(ctx context.
 	if claims.JTI == "" {
 		claims.JTI = uuid.New().String()
 	}
-	claims.CodeHash = ""
 	claims.IssuedAt = time.Now().Truncate(time.Second)
 
 	idTokenLifespan := fosite.GetEffectiveLifespan(requester.GetClient(), fosite.GrantTypeRefreshToken, fosite.IDToken, c.Config.GetIDTokenLifespan(ctx))

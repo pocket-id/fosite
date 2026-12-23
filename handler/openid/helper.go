@@ -45,26 +45,8 @@ func (i *IDTokenHandleHelper) GetAccessTokenHash(ctx context.Context, requester 
 	return base64.RawURLEncoding.EncodeToString(hashBuf.Bytes()[:hashBuf.Len()/2])
 }
 
-func (i *IDTokenHandleHelper) generateIDToken(ctx context.Context, lifespan time.Duration, fosr fosite.Requester) (token string, err error) {
-	token, err = i.IDTokenStrategy.OpenIDConnectTokenStrategy().GenerateIDToken(ctx, lifespan, fosr)
-	if err != nil {
-		return "", err
-	}
-
-	return token, nil
-}
-
-func (i *IDTokenHandleHelper) IssueImplicitIDToken(ctx context.Context, lifespan time.Duration, ar fosite.Requester, resp fosite.AuthorizeResponder) error {
-	token, err := i.generateIDToken(ctx, lifespan, ar)
-	if err != nil {
-		return err
-	}
-	resp.AddParameter("id_token", token)
-	return nil
-}
-
 func (i *IDTokenHandleHelper) IssueExplicitIDToken(ctx context.Context, lifespan time.Duration, ar fosite.Requester, resp fosite.AccessResponder) error {
-	token, err := i.generateIDToken(ctx, lifespan, ar)
+	token, err := i.IDTokenStrategy.OpenIDConnectTokenStrategy().GenerateIDToken(ctx, lifespan, ar)
 	if err != nil {
 		return err
 	}
@@ -73,7 +55,7 @@ func (i *IDTokenHandleHelper) IssueExplicitIDToken(ctx context.Context, lifespan
 	return nil
 }
 
-// ComputeHash computes the at_hash or c_hash of a token with the digest the OpenID Connect Token Hash Algorithms guide assigns to the ID token's alg
+// ComputeHash computes the at_hash of an access token with the digest the OpenID Connect Token Hash Algorithms guide assigns to the ID token's alg
 // See https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html
 func (i *IDTokenHandleHelper) ComputeHash(ctx context.Context, sess Session, token string) (string, error) {
 	var digest []byte

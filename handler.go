@@ -15,10 +15,8 @@ type AuthorizeEndpointHandler interface {
 	// The following spec is a good example of what HandleAuthorizeRequest should do.
 	// * https://tools.ietf.org/html/rfc6749#section-3.1.1
 	//   response_type REQUIRED.
-	//   The value MUST be one of "code" for requesting an
-	//   authorization code as described by Section 4.1.1, "token" for
-	//   requesting an access token (implicit grant) as described by
-	//   Section 4.2.1, or a registered extension value as described by Section 8.4.
+	//   The value MUST be "code" for requesting an authorization code as described by Section 4.1.1,
+	//   or a registered extension value as described by Section 8.4.
 	HandleAuthorizeEndpointRequest(ctx context.Context, requester AuthorizeRequester, responder AuthorizeResponder) error
 }
 

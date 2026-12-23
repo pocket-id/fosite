@@ -268,7 +268,7 @@ func (d *ClientMetadataDocument) validateRedirectURIs() error {
 	if len(grantTypes) == 0 {
 		grantTypes = []string{"authorization_code"}
 	}
-	needsRedirect := slices.Contains(grantTypes, "authorization_code") || slices.Contains(grantTypes, "implicit")
+	needsRedirect := slices.Contains(grantTypes, "authorization_code")
 	if needsRedirect && len(d.RedirectURIs) == 0 {
 		return errors.New("client metadata document must contain redirect_uris for redirect-based grant types")
 	}
@@ -313,7 +313,7 @@ type CIMDJWKSResolver interface {
 }
 
 // cimdGrantTypes are the grants that issue nothing without a user's approval
-var cimdGrantTypes = []GrantType{GrantTypeAuthorizationCode, GrantTypeImplicit, GrantTypeRefreshToken, GrantTypeDeviceCode}
+var cimdGrantTypes = []GrantType{GrantTypeAuthorizationCode, GrantTypeRefreshToken, GrantTypeDeviceCode}
 
 // NewCIMDClient projects protocol-defined client metadata into Fosite's standard client interfaces.
 //
