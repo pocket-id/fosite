@@ -298,7 +298,6 @@ type CIMDClient struct {
 	// to concurrent resolutions would otherwise race on first use.
 	mu          sync.Mutex
 	jwksFetcher JWKSFetcherStrategy
-	validateURL func(context.Context, string) error
 	httpClient  *http.Client
 }
 
@@ -384,20 +383,17 @@ func (c *CIMDClient) ResolveCIMDJSONWebKeys(ctx context.Context, ignoreCache boo
 		return nil, errors.New("CIMD client has no jwks_uri")
 	}
 	c.mu.Lock()
-	fetcher, validateURL := c.jwksFetcher, c.validateURL
+	fetcher := c.jwksFetcher
 	c.mu.Unlock()
 
-	if fetcher == nil || validateURL == nil {
+	if fetcher == nil {
 		return nil, errors.New("CIMD client has no secure jwks_uri fetcher")
-	}
-	if err := validateURL(ctx, c.JSONWebKeysURI); err != nil {
-		return nil, fmt.Errorf("jwks_uri is not safe to fetch: %w", err)
 	}
 	return fetcher.Resolve(ctx, c.JSONWebKeysURI, ignoreCache)
 }
 
 // configureSecureHTTPClient installs a guarded HTTP client and JWKS fetcher if the client references external URLs.
-func (c *CIMDClient) configureSecureHTTPClient(provider CIMDSecureHTTPClientProvider, sharedJWKSFetcher func(*http.Client) JWKSFetcherStrategy) error {
+func (c *CIMDClient) configureSecureHTTPClient(provider CIMDSecureHTTPClientProvider, sharedJWKSFetcher func(CIMDSecureHTTPClientProvider, *http.Client) JWKSFetcherStrategy, requestURISlots chan struct{}) error {
 	needsKeys := c.JSONWebKeysURI != ""
 	needsFetch := len(c.RequestURIs) > 0
 	if !needsKeys && !needsFetch {
@@ -408,7 +404,7 @@ func (c *CIMDClient) configureSecureHTTPClient(provider CIMDSecureHTTPClientProv
 	defer c.mu.Unlock()
 
 	// If the client already has a secure fetcher and HTTP client, no further configuration is needed.
-	if c.validateURL != nil && c.httpClient != nil && (!needsKeys || c.jwksFetcher != nil) {
+	if c.httpClient != nil && (!needsKeys || c.jwksFetcher != nil) {
 		return nil
 	}
 	if provider == nil {
@@ -418,47 +414,57 @@ func (c *CIMDClient) configureSecureHTTPClient(provider CIMDSecureHTTPClientProv
 	if httpClient == nil {
 		return errors.New("CIMD secure HTTP client is nil")
 	}
-	c.validateURL = provider.ValidateFetchURL
-	c.httpClient = httpClient
+	c.httpClient = limitCIMDHTTPClient(httpClient, provider.ValidateFetchURL, requestURISlots)
 
 	if needsKeys {
 		if sharedJWKSFetcher == nil {
 			return errors.New("CIMD client referencing jwks_uri requires a shared JWKS fetcher")
 		}
-		c.jwksFetcher = sharedJWKSFetcher(httpClient)
+		c.jwksFetcher = sharedJWKSFetcher(provider, httpClient)
 	}
 	return nil
 }
 
-func newCIMDJWKSFetcherStrategy(httpClient *http.Client, slots chan struct{}) JWKSFetcherStrategy {
-	limitedHTTPClient := *httpClient
-	base := limitedHTTPClient.Transport
+// limitCIMDHTTPClient returns a copy of the client for the URLs in metadata documents, which anyone can make the server fetch
+func limitCIMDHTTPClient(httpClient *http.Client, validateURL func(context.Context, string) error, slots chan struct{}) *http.Client {
+	limited := *httpClient
+	base := limited.Transport
 	if base == nil {
 		base = http.DefaultTransport
 	}
-	limitedHTTPClient.Transport = cimdLimitTransport{base: base, maxSize: DefaultCIMDReferencedURLMaxSize, slots: slots}
+	limited.Transport = cimdLimitTransport{base: base, validateURL: validateURL, maxSize: DefaultCIMDReferencedURLMaxSize, slots: slots}
+	return &limited
+}
+
+func newCIMDJWKSFetcherStrategy(limitedHTTPClient *http.Client) JWKSFetcherStrategy {
 	retryClient := retryablehttp.NewClient()
-	retryClient.HTTPClient = &limitedHTTPClient
+	retryClient.HTTPClient = limitedHTTPClient
 	retryClient.Logger = nil
 	// The metadata document chooses the URL, so a request to it must not be multiplied by retries
 	retryClient.RetryMax = 0
 	return NewDefaultJWKSFetcherStrategy(JWKSFetcherWithHTTPClient(retryClient))
 }
 
-// cimdLimitTransport limits the size of a response, and how many of them are read at the same time
+// cimdLimitTransport refuses unsafe URLs, and limits the size of a response and how many of them are read at the same time
 type cimdLimitTransport struct {
-	base    http.RoundTripper
-	maxSize int64
-	slots   chan struct{}
+	base        http.RoundTripper
+	validateURL func(context.Context, string) error
+	maxSize     int64
+	slots       chan struct{}
 }
 
 func (t cimdLimitTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	// Waiting for a slot instead would never end if the URL is an endpoint of this server that fetches the next key set
+	// Waiting for a slot instead would never end if the URL is an endpoint of this server that fetches the next one
 	select {
 	case t.slots <- struct{}{}:
 		defer func() { <-t.slots }()
 	default:
-		return nil, fmt.Errorf("%w: too many key sets are being fetched", ErrCIMDTemporarilyUnavailable)
+		return nil, fmt.Errorf("%w: too many URLs of metadata clients are being fetched", ErrCIMDTemporarilyUnavailable)
+	}
+
+	// The check looks up the host, whose DNS server can be slow on purpose, so it needs a slot as well
+	if err := t.validateURL(request.Context(), request.URL.String()); err != nil {
+		return nil, fmt.Errorf("URL referenced by the client metadata document is not safe to fetch: %w", err)
 	}
 
 	response, err := t.base.RoundTrip(request)
@@ -480,19 +486,20 @@ func (t cimdLimitTransport) RoundTrip(request *http.Request) (*http.Response, er
 	return response, nil
 }
 
-// FetchCIMDReferencedURL dereferences a URL taken from the client's metadata document through the
-// SSRF-guarded transport, after re-validating it against the special-use ranges.
+// FetchCIMDReferencedURL dereferences a URL taken from the client's metadata document through the SSRF-guarded transport.
+// It fails with ErrCIMDTemporarilyUnavailable while too many of these URLs are being fetched.
 func (c *CIMDClient) FetchCIMDReferencedURL(ctx context.Context, rawURL string) (*http.Response, error) {
 	c.mu.Lock()
-	httpClient, validateURL := c.httpClient, c.validateURL
+	httpClient := c.httpClient
 	c.mu.Unlock()
 
-	if httpClient == nil || validateURL == nil {
+	if httpClient == nil {
 		return nil, errors.New("CIMD client has no guarded HTTP client")
 	}
-	if err := validateURL(ctx, rawURL); err != nil {
-		return nil, fmt.Errorf("URL referenced by the client metadata document is not safe to fetch: %w", err)
-	}
+
+	// The transport goes on connecting to the host after the caller has left, so the slot must stay taken until the fetch ends on its own
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), jwksFetchTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err

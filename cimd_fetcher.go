@@ -216,6 +216,8 @@ func (f *DefaultCIMDFetcher) guardTransport(tr *http.Transport) http.RoundTrippe
 	// Limit the size of the response headers to prevent memory exhaustion attacks.
 	tr.MaxResponseHeaderBytes = f.maxSize * 8
 	tr.ResponseHeaderTimeout = f.timeout
+	// A request that gets the idle connection of another one leaves its own dial behind, so reuse would get around the limit of parallel fetches
+	tr.DisableKeepAlives = true
 
 	if f.allowPrivateIPs {
 		return tr

@@ -132,7 +132,7 @@ type CIMDResolver struct {
 	Materializer CIMDClientMaterializer
 	Policy       CIMDClientPolicy
 	Now          func() time.Time
-	// MaxConcurrentDiscoveries is how many documents, and separately how many key sets of metadata clients, are fetched at the same time, which is DefaultCIMDMaxConcurrentDiscoveries unless it is positive
+	// MaxConcurrentDiscoveries is how many documents, and separately how many key sets and how many request_uris of metadata clients, are fetched at the same time, which is DefaultCIMDMaxConcurrentDiscoveries unless it is positive
 	MaxConcurrentDiscoveries int
 	// StaleIfUnavailable is how long expired metadata stays usable while its document is temporarily unavailable
 	StaleIfUnavailable time.Duration
@@ -147,6 +147,9 @@ type CIMDResolver struct {
 
 	jwksOnce    sync.Once
 	jwksFetcher JWKSFetcherStrategy
+
+	requestURIOnce  sync.Once
+	requestURISlots chan struct{}
 }
 
 // cimdMaxClientIDLength is far above any real client ID and bounds the memory that each remembered failure can take
@@ -426,7 +429,10 @@ func (r *CIMDResolver) allow(ctx context.Context, clientID string) error {
 func (r *CIMDResolver) configureClient(client Client) (Client, error) {
 	if metadataClient, ok := client.(*CIMDClient); ok {
 		provider, _ := r.Fetcher.(CIMDSecureHTTPClientProvider)
-		if err := metadataClient.configureSecureHTTPClient(provider, r.sharedCIMDJWKSFetcher); err != nil {
+		r.requestURIOnce.Do(func() {
+			r.requestURISlots = r.newSlots()
+		})
+		if err := metadataClient.configureSecureHTTPClient(provider, r.sharedCIMDJWKSFetcher, r.requestURISlots); err != nil {
 			return nil, fmt.Errorf("configure CIMD client: %w", err)
 		}
 		return metadataClient, nil
@@ -449,9 +455,9 @@ func (r *CIMDResolver) configureClient(client Client) (Client, error) {
 	return client, nil
 }
 
-func (r *CIMDResolver) sharedCIMDJWKSFetcher(httpClient *http.Client) JWKSFetcherStrategy {
+func (r *CIMDResolver) sharedCIMDJWKSFetcher(provider CIMDSecureHTTPClientProvider, httpClient *http.Client) JWKSFetcherStrategy {
 	r.jwksOnce.Do(func() {
-		r.jwksFetcher = newCIMDJWKSFetcherStrategy(httpClient, r.newSlots())
+		r.jwksFetcher = newCIMDJWKSFetcherStrategy(limitCIMDHTTPClient(httpClient, provider.ValidateFetchURL, r.newSlots()))
 	})
 	return r.jwksFetcher
 }

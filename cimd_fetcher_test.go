@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -246,6 +247,24 @@ func TestDefaultCIMDFetcher_BoundsResponseHeaders(t *testing.T) {
 	assert.Equal(t, int64(1234*8), tr.MaxResponseHeaderBytes)
 	assert.Equal(t, DefaultCIMDFetchTimeout, tr.ResponseHeaderTimeout)
 	assert.Nil(t, tr.Proxy)
+}
+
+func TestDefaultCIMDFetcher_DoesNotReuseConnections(t *testing.T) {
+	var connections []string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		connections = append(connections, r.RemoteAddr)
+	}))
+	defer server.Close()
+	client := NewDefaultCIMDFetcher(WithCIMDTransport(server.Client().Transport), WithCIMDAllowPrivateIPs(true)).CIMDHTTPClient()
+
+	for range 2 {
+		response, err := client.Get(server.URL)
+		require.NoError(t, err)
+		require.NoError(t, response.Body.Close())
+	}
+
+	require.Len(t, connections, 2)
+	assert.NotEqual(t, connections[0], connections[1])
 }
 
 func TestDefaultCIMDFetcher_CustomTransportCannotBypassGuardedDialer(t *testing.T) {

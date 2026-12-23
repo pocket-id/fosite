@@ -4,7 +4,9 @@
 package fosite
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -310,13 +312,67 @@ func TestCIMDClient_FetchCIMDReferencedURL(t *testing.T) {
 	t.Run("special-use targets are refused once guarded", func(t *testing.T) {
 		guarded, err := NewCIMDClient(doc)
 		require.NoError(t, err)
-		require.NoError(t, guarded.configureSecureHTTPClient(NewDefaultCIMDFetcher(), nil))
+		require.NoError(t, guarded.configureSecureHTTPClient(NewDefaultCIMDFetcher(), nil, make(chan struct{}, 1)))
 
 		for _, target := range []string{"https://127.0.0.1/req.jwt", "https://169.254.169.254/latest/meta-data"} {
 			_, err := guarded.FetchCIMDReferencedURL(t.Context(), target)
 			require.Errorf(t, err, "target %q must not be fetched", target)
 		}
 	})
+}
+
+// slowDNSProvider looks up a host until the test lets it finish
+type slowDNSProvider struct {
+	*DefaultCIMDFetcher
+	started chan struct{}
+	finish  chan struct{}
+}
+
+func (p slowDNSProvider) ValidateFetchURL(ctx context.Context, _ string) error {
+	p.started <- struct{}{}
+	select {
+	case <-p.finish:
+		return errors.New("no such host")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestCIMDClient_LimitsConcurrentRequestURIFetches(t *testing.T) {
+	const requestURI = "https://app.example.com/req.jwt"
+	provider := slowDNSProvider{NewDefaultCIMDFetcher(), make(chan struct{}, 2), make(chan struct{})}
+	resolver := &CIMDResolver{Fetcher: provider, MaxConcurrentDiscoveries: 1}
+	newClient := func(id string) *CIMDClient {
+		client, err := NewCIMDClient(&ClientMetadataDocument{
+			ClientID:                id,
+			RedirectURIs:            []string{"https://app.example.com/callback"},
+			TokenEndpointAuthMethod: "none",
+			RequestURIs:             []string{requestURI},
+		})
+		require.NoError(t, err)
+		_, err = resolver.configureClient(client)
+		require.NoError(t, err)
+		return client
+	}
+	first := newClient("https://app.example.com/oauth/first")
+	second := newClient("https://app.example.com/oauth/second")
+
+	// Hold the only slot with a request whose caller has already left, which must not free it
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	done := make(chan error)
+	go func() {
+		_, err := first.FetchCIMDReferencedURL(ctx, requestURI)
+		done <- err
+	}()
+	<-provider.started
+
+	// The limit covers all clients, because anyone can publish any number of documents
+	_, err := second.FetchCIMDReferencedURL(t.Context(), requestURI)
+	require.ErrorIs(t, err, ErrCIMDTemporarilyUnavailable)
+
+	close(provider.finish)
+	require.ErrorContains(t, <-done, "no such host")
 }
 
 func TestCIMDClient_RejectsOversizedJWKS(t *testing.T) {
@@ -374,8 +430,9 @@ func TestCIMDLimitTransport(t *testing.T) {
 		base: &cimdMockRoundTripper{responses: map[string]*http.Response{
 			target: cimdMockResponse(http.StatusOK, strings.Repeat("a", 11)),
 		}},
-		maxSize: 10,
-		slots:   make(chan struct{}, 1),
+		validateURL: func(context.Context, string) error { return nil },
+		maxSize:     10,
+		slots:       make(chan struct{}, 1),
 	}
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
 	require.NoError(t, err)
@@ -425,9 +482,11 @@ func TestCIMDResolver_LimitsDiscoveriesByDefault(t *testing.T) {
 func TestCIMDClient_LimitsConcurrentKeyFetches(t *testing.T) {
 	const jwksURI = "https://keys.example.com/jwks.json"
 	slots := make(chan struct{}, 1)
-	fetcher := newCIMDJWKSFetcherStrategy(&http.Client{Transport: &cimdMockRoundTripper{responses: map[string]*http.Response{
+	httpClient := &http.Client{Transport: &cimdMockRoundTripper{responses: map[string]*http.Response{
 		jwksURI: cimdMockResponse(http.StatusOK, `{"keys":[]}`),
-	}}}, slots)
+	}}}
+	validateURL := func(context.Context, string) error { return nil }
+	fetcher := newCIMDJWKSFetcherStrategy(limitCIMDHTTPClient(httpClient, validateURL, slots))
 
 	// With the only slot held, another fetch is turned away
 	slots <- struct{}{}
