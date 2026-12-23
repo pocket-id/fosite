@@ -127,11 +127,12 @@ func (p CIMDClientPolicyFuncs) ValidateCIMDClient(ctx context.Context, document 
 
 // CIMDResolver resolves unregistered Client Identifier URLs while preserving pre-registered-client precedence.
 type CIMDResolver struct {
-	Fetcher                  CIMDFetcher
-	Cache                    CIMDClientCache
-	Materializer             CIMDClientMaterializer
-	Policy                   CIMDClientPolicy
-	Now                      func() time.Time
+	Fetcher      CIMDFetcher
+	Cache        CIMDClientCache
+	Materializer CIMDClientMaterializer
+	Policy       CIMDClientPolicy
+	Now          func() time.Time
+	// MaxConcurrentDiscoveries is how many documents are fetched at the same time, which is DefaultCIMDMaxConcurrentDiscoveries unless it is positive
 	MaxConcurrentDiscoveries int
 	// StaleIfUnavailable is how long expired metadata stays usable while its document is temporarily unavailable
 	StaleIfUnavailable time.Duration
@@ -161,13 +162,13 @@ type cimdFailure struct {
 // Waiting instead would let a few slow documents hold up every other discovery, while failing lets a known client fall back to its expired metadata
 func (r *CIMDResolver) acquire() (release func(), err error) {
 	r.initOnce.Do(func() {
-		if r.MaxConcurrentDiscoveries > 0 {
-			r.slots = make(chan struct{}, r.MaxConcurrentDiscoveries)
+		// Anyone can start a discovery, so an unset limit must not mean that there is none
+		limit := r.MaxConcurrentDiscoveries
+		if limit <= 0 {
+			limit = DefaultCIMDMaxConcurrentDiscoveries
 		}
+		r.slots = make(chan struct{}, limit)
 	})
-	if r.slots == nil {
-		return func() {}, nil
-	}
 	select {
 	case r.slots <- struct{}{}:
 		return func() { <-r.slots }, nil

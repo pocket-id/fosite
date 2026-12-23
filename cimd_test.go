@@ -394,3 +394,14 @@ func TestCIMDResolver_MaxConcurrentDiscoveries(t *testing.T) {
 	require.NoError(t, err)
 	release2()
 }
+
+func TestCIMDResolver_LimitsDiscoveriesByDefault(t *testing.T) {
+	r := &CIMDResolver{}
+	for range DefaultCIMDMaxConcurrentDiscoveries {
+		_, err := r.acquire()
+		require.NoError(t, err)
+	}
+
+	_, err := r.acquire()
+	require.ErrorIs(t, err, ErrCIMDTemporarilyUnavailable)
+}

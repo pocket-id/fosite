@@ -27,6 +27,8 @@ const (
 	DefaultCIMDMaxCacheTTL          = 24 * time.Hour
 	DefaultCIMDCacheTTL             = 1 * time.Hour
 	DefaultCIMDReferencedURLMaxSize = 1 * 1024 * 1024
+
+	DefaultCIMDMaxConcurrentDiscoveries = 100
 )
 
 // specialUseIPNets contains special-purpose ranges that net.IP does not reject
