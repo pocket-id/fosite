@@ -91,6 +91,9 @@ func (f *Fosite) authorizeRequestParametersFromOpenIDConnectRequest(ctx context.
 			return errorsx.WithStack(ErrInvalidRequestURI.WithHintf("Request URI '%s' is not whitelisted by the OAuth 2.0 Client.", location))
 		}
 
+		fetchCtx, cancel := context.WithTimeout(ctx, clientURLFetchTimeout)
+		defer cancel()
+
 		// A request_uri taken from a Client ID Metadata Document is attacker-authored, so it must be
 		// dereferenced through the SSRF-guarded CIMD transport rather than the authorization
 		// server's general HTTP client (section 8.6 covers "any URLs contained within a Client ID
@@ -99,10 +102,10 @@ func (f *Fosite) authorizeRequestParametersFromOpenIDConnectRequest(ctx context.
 		var err error
 		secure, isCIMDClient := oidcClient.(CIMDSecureFetcher)
 		if isCIMDClient {
-			response, err = secure.FetchCIMDReferencedURL(ctx, location)
+			response, err = secure.FetchCIMDReferencedURL(fetchCtx, location)
 		} else {
 			var req *retryablehttp.Request
-			req, err = retryablehttp.NewRequestWithContext(ctx, "GET", location, nil)
+			req, err = retryablehttp.NewRequestWithContext(fetchCtx, "GET", location, nil)
 			if err != nil {
 				return errorsx.WithStack(ErrInvalidRequestURI.WithHint("Unable to fetch OpenID Connect request parameters from 'request_uri'.").WithWrap(err).WithDebug(err.Error()))
 			}

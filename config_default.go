@@ -8,7 +8,9 @@ import (
 	"context"
 	"hash"
 	"html/template"
+	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
@@ -241,6 +243,7 @@ type Config struct {
 	ClientSecretsHasher Hasher
 
 	// HTTPClient is the HTTP client to use for requests.
+	// The default does not follow redirects.
 	HTTPClient *retryablehttp.Client
 
 	// AuthorizeEndpointHandlers is a list of handlers that are called before the authorization endpoint is served.
@@ -324,9 +327,19 @@ func (c *Config) GetRevocationHandlers(ctx context.Context) RevocationHandlers {
 	return c.RevocationHandlers
 }
 
+// defaultHTTPClient is shared, because every client keeps its own idle connections open
+var defaultHTTPClient = sync.OnceValue(func() *retryablehttp.Client {
+	client := retryablehttp.NewClient()
+	// Only the URL itself is registered, so the host behind it must not be able to send the request to another one
+	client.HTTPClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return client
+})
+
 func (c *Config) GetHTTPClient(ctx context.Context) *retryablehttp.Client {
 	if c.HTTPClient == nil {
-		return retryablehttp.NewClient()
+		return defaultHTTPClient()
 	}
 	return c.HTTPClient
 }

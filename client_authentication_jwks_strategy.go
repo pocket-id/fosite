@@ -26,8 +26,8 @@ import (
 const defaultJWKSFetcherStrategyCachePrefix = "github.com/pocket-id/fosite.DefaultJWKSFetcherStrategy:"
 
 const (
-	// jwksFetchTimeout leaves room for the retries of the default HTTP client
-	jwksFetchTimeout = 30 * time.Second
+	// clientURLFetchTimeout limits a request to a URL of a client, and leaves room for the retries of the default HTTP client
+	clientURLFetchTimeout = 30 * time.Second
 
 	// jwksRefreshInterval is how long a location is not fetched again after a refresh or a failure
 	// It is short because a client that just rotated its keys may have to wait for it
@@ -167,7 +167,7 @@ func (s *DefaultJWKSFetcherStrategy) Resolve(ctx context.Context, location strin
 }
 
 func (s *DefaultJWKSFetcherStrategy) fetch(ctx context.Context, location string) (jwk.Set, error) {
-	ctx, cancel := context.WithTimeout(ctx, jwksFetchTimeout)
+	ctx, cancel := context.WithTimeout(ctx, clientURLFetchTimeout)
 	defer cancel()
 
 	req, err := retryablehttp.NewRequestWithContext(ctx, "GET", location, nil)

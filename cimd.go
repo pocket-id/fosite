@@ -498,7 +498,7 @@ func (c *CIMDClient) FetchCIMDReferencedURL(ctx context.Context, rawURL string) 
 	}
 
 	// The transport goes on connecting to the host after the caller has left, so the slot must stay taken until the fetch ends on its own
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), jwksFetchTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), clientURLFetchTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {

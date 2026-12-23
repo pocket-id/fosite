@@ -100,6 +100,9 @@ func TestAuthorizeRequestParametersFromOpenIDConnectRequest(t *testing.T) {
 	}))
 	defer hugeReqTS.Close()
 
+	redirectTS := httptest.NewServer(http.RedirectHandler(reqTS.URL, http.StatusFound))
+	defer redirectTS.Close()
+
 	var hJWK http.HandlerFunc = func(rw http.ResponseWriter, r *http.Request) {
 		require.NoError(t, json.NewEncoder(rw).Encode(jwks))
 	}
@@ -235,6 +238,14 @@ func TestAuthorizeRequestParametersFromOpenIDConnectRequest(t *testing.T) {
 			client:     &DefaultOpenIDConnectClient{RequestURIs: []string{hugeReqTS.URL}},
 			expectErr:  ErrInvalidRequestObject,
 			expectForm: url.Values{"scope": {"openid"}},
+		},
+		{
+			d:               "should not follow a redirect from the request_uri",
+			form:            url.Values{"scope": {"openid"}, "request_uri": {redirectTS.URL}},
+			client:          &DefaultOpenIDConnectClient{JSONWebKeysURI: reqJWK.URL, RequestObjectSigningAlgorithm: "RS256", RequestURIs: []string{redirectTS.URL}},
+			expectErr:       ErrInvalidRequestURI,
+			expectErrReason: "Unable to fetch OpenID Connect request parameters from 'request_uri' because status code '200' was expected, but got '302'.",
+			expectForm:      url.Values{"scope": {"openid"}},
 		},
 		{
 			d:               "should not tell the caller why the request_uri cannot be fetched",
@@ -389,6 +400,11 @@ func TestAuthorizeRequestParametersFromOpenIDConnectRequest(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDefaultHTTPClientIsReused(t *testing.T) {
+	config := new(Config)
+	assert.Same(t, config.GetHTTPClient(t.Context()), config.GetHTTPClient(t.Context()))
 }
 
 func mustSignRequestObject(t *testing.T, claims jwt.MapClaims, alg jwa.SignatureAlgorithm, key any, kid string) string {
