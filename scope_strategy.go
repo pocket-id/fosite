@@ -43,23 +43,9 @@ func HierarchicScopeStrategy(haystack []string, needle string) bool {
 			return true
 		}
 
-		// picture.read > picture -> false (scope picture includes read, write, ...)
-		if len(this) > len(needle) {
-			continue
-		}
-
-		needles := strings.Split(needle, ".")
-		haystack := strings.Split(this, ".")
-		haystackLen := len(haystack) - 1
-		for k, needle := range needles {
-			if haystackLen < k {
-				return true
-			}
-
-			current := haystack[k]
-			if current != needle {
-				break
-			}
+		// picture > picture.read -> true (scope picture includes read, write, ...)
+		if len(needle) > len(this) && needle[len(this)] == '.' && strings.HasPrefix(needle, this) {
+			return true
 		}
 	}
 

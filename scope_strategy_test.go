@@ -47,6 +47,14 @@ func TestHierarchicScopeStrategy(t *testing.T) {
 	assert.True(t, strategy(scopes, "offline.baz.bar.baz"))
 }
 
+func TestHierarchicScopeStrategyDoesNotSplitTheRequestedScope(t *testing.T) {
+	scopes := []string{"foo", "foo.bar", "."}
+	needle := strings.Repeat("a.", 1<<20)
+	assert.Zero(t, testing.AllocsPerRun(10, func() {
+		HierarchicScopeStrategy(scopes, needle)
+	}))
+}
+
 func TestWildcardScopeStrategy(t *testing.T) {
 	var strategy ScopeStrategy = WildcardScopeStrategy
 	var scopes = []string{}
