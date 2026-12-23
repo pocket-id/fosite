@@ -6,6 +6,7 @@ package fosite
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 
@@ -141,8 +142,9 @@ func (s *DefaultJWKSFetcherStrategy) Resolve(ctx context.Context, location strin
 		}
 
 		// The first fetch of a location does not count, so keys that were rotated since then are still found
+		// Neither does one that was refused because of the limit for metadata clients, because it sent no request
 		set, err := s.fetch(shared, location)
-		if ignoreCache || err != nil {
+		if (ignoreCache || err != nil) && !errors.Is(err, ErrCIMDTemporarilyUnavailable) {
 			s.refreshes.remember(location, recentAttempt{err: err, until: time.Now().Add(jwksRefreshInterval)})
 		}
 		if err != nil {

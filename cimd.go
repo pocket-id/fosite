@@ -430,13 +430,13 @@ func (c *CIMDClient) configureSecureHTTPClient(provider CIMDSecureHTTPClientProv
 	return nil
 }
 
-func newCIMDJWKSFetcherStrategy(httpClient *http.Client) JWKSFetcherStrategy {
+func newCIMDJWKSFetcherStrategy(httpClient *http.Client, slots chan struct{}) JWKSFetcherStrategy {
 	limitedHTTPClient := *httpClient
 	base := limitedHTTPClient.Transport
 	if base == nil {
 		base = http.DefaultTransport
 	}
-	limitedHTTPClient.Transport = cimdResponseSizeLimitTransport{base: base, maxSize: DefaultCIMDReferencedURLMaxSize}
+	limitedHTTPClient.Transport = cimdLimitTransport{base: base, maxSize: DefaultCIMDReferencedURLMaxSize, slots: slots}
 	retryClient := retryablehttp.NewClient()
 	retryClient.HTTPClient = &limitedHTTPClient
 	retryClient.Logger = nil
@@ -445,12 +445,22 @@ func newCIMDJWKSFetcherStrategy(httpClient *http.Client) JWKSFetcherStrategy {
 	return NewDefaultJWKSFetcherStrategy(JWKSFetcherWithHTTPClient(retryClient))
 }
 
-type cimdResponseSizeLimitTransport struct {
+// cimdLimitTransport limits the size of a response, and how many of them are read at the same time
+type cimdLimitTransport struct {
 	base    http.RoundTripper
 	maxSize int64
+	slots   chan struct{}
 }
 
-func (t cimdResponseSizeLimitTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+func (t cimdLimitTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	// Waiting for a slot instead would never end if the URL is an endpoint of this server that fetches the next key set
+	select {
+	case t.slots <- struct{}{}:
+		defer func() { <-t.slots }()
+	default:
+		return nil, fmt.Errorf("%w: too many key sets are being fetched", ErrCIMDTemporarilyUnavailable)
+	}
+
 	response, err := t.base.RoundTrip(request)
 	if err != nil {
 		return nil, err

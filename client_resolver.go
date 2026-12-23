@@ -132,7 +132,7 @@ type CIMDResolver struct {
 	Materializer CIMDClientMaterializer
 	Policy       CIMDClientPolicy
 	Now          func() time.Time
-	// MaxConcurrentDiscoveries is how many documents are fetched at the same time, which is DefaultCIMDMaxConcurrentDiscoveries unless it is positive
+	// MaxConcurrentDiscoveries is how many documents, and separately how many key sets of metadata clients, are fetched at the same time, which is DefaultCIMDMaxConcurrentDiscoveries unless it is positive
 	MaxConcurrentDiscoveries int
 	// StaleIfUnavailable is how long expired metadata stays usable while its document is temporarily unavailable
 	StaleIfUnavailable time.Duration
@@ -198,16 +198,21 @@ func (r *recentAttempts) forget(key string) {
 	delete(r.attempts, key)
 }
 
+// newSlots returns a semaphore with the configured limit
+// Anyone can start a discovery, so an unset limit must not mean that there is none
+func (r *CIMDResolver) newSlots() chan struct{} {
+	limit := r.MaxConcurrentDiscoveries
+	if limit <= 0 {
+		limit = DefaultCIMDMaxConcurrentDiscoveries
+	}
+	return make(chan struct{}, limit)
+}
+
 // acquire takes a discovery slot, and fails right away when all are taken
 // Waiting instead would let a few slow documents hold up every other discovery, while failing lets a known client fall back to its expired metadata
 func (r *CIMDResolver) acquire() (release func(), err error) {
 	r.initOnce.Do(func() {
-		// Anyone can start a discovery, so an unset limit must not mean that there is none
-		limit := r.MaxConcurrentDiscoveries
-		if limit <= 0 {
-			limit = DefaultCIMDMaxConcurrentDiscoveries
-		}
-		r.slots = make(chan struct{}, limit)
+		r.slots = r.newSlots()
 	})
 	select {
 	case r.slots <- struct{}{}:
@@ -446,7 +451,7 @@ func (r *CIMDResolver) configureClient(client Client) (Client, error) {
 
 func (r *CIMDResolver) sharedCIMDJWKSFetcher(httpClient *http.Client) JWKSFetcherStrategy {
 	r.jwksOnce.Do(func() {
-		r.jwksFetcher = newCIMDJWKSFetcherStrategy(httpClient)
+		r.jwksFetcher = newCIMDJWKSFetcherStrategy(httpClient, r.newSlots())
 	})
 	return r.jwksFetcher
 }

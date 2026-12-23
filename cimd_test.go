@@ -368,13 +368,14 @@ func TestCIMDClient_SharesJWKSFetcherAcrossClients(t *testing.T) {
 	assert.Same(t, first.jwksFetcher, resolver.jwksFetcher)
 }
 
-func TestCIMDResponseSizeLimitTransport(t *testing.T) {
+func TestCIMDLimitTransport(t *testing.T) {
 	const target = "https://keys.example.com/jwks.json"
-	transport := cimdResponseSizeLimitTransport{
+	transport := cimdLimitTransport{
 		base: &cimdMockRoundTripper{responses: map[string]*http.Response{
 			target: cimdMockResponse(http.StatusOK, strings.Repeat("a", 11)),
 		}},
 		maxSize: 10,
+		slots:   make(chan struct{}, 1),
 	}
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
 	require.NoError(t, err)
@@ -419,4 +420,22 @@ func TestCIMDResolver_LimitsDiscoveriesByDefault(t *testing.T) {
 
 	_, err := r.acquire()
 	require.ErrorIs(t, err, ErrCIMDTemporarilyUnavailable)
+}
+
+func TestCIMDClient_LimitsConcurrentKeyFetches(t *testing.T) {
+	const jwksURI = "https://keys.example.com/jwks.json"
+	slots := make(chan struct{}, 1)
+	fetcher := newCIMDJWKSFetcherStrategy(&http.Client{Transport: &cimdMockRoundTripper{responses: map[string]*http.Response{
+		jwksURI: cimdMockResponse(http.StatusOK, `{"keys":[]}`),
+	}}}, slots)
+
+	// With the only slot held, another fetch is turned away
+	slots <- struct{}{}
+	_, err := fetcher.Resolve(t.Context(), jwksURI, false)
+	require.ErrorIs(t, err, ErrCIMDTemporarilyUnavailable)
+
+	// The refusal is not remembered, so the fetch works as soon as the slot is free
+	<-slots
+	_, err = fetcher.Resolve(t.Context(), jwksURI, false)
+	require.NoError(t, err)
 }
