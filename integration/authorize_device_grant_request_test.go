@@ -145,7 +145,7 @@ func exchangeForAccessToken(t *testing.T) {
 			description: "should fail with invalid grant type",
 			params:      []goauth.AuthCodeOption{goauth.SetAuthURLParam("grant_type", "invalid_grant_type")},
 			check: func(t *testing.T, _ *goauth.Token, _ *goauth.Config, err error) {
-				assert.ErrorContains(t, err, "invalid_request")
+				assert.ErrorContains(t, err, "unsupported_grant_type")
 			},
 		},
 		{

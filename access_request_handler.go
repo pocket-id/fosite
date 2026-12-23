@@ -118,7 +118,7 @@ func (f *Fosite) NewAccessRequest(ctx context.Context, r *http.Request, session 
 	}
 
 	if !found {
-		return nil, errorsx.WithStack(ErrInvalidRequest)
+		return nil, errorsx.WithStack(ErrUnsupportedGrantType)
 	}
 	return accessRequest, nil
 }

@@ -62,7 +62,7 @@ func TestNewAccessRequest(t *testing.T) {
 				"grant_type": {"foo"},
 			},
 			mock:      func() {},
-			expectErr: ErrInvalidRequest,
+			expectErr: ErrUnsupportedGrantType,
 		},
 		{
 			header: http.Header{},
@@ -71,7 +71,7 @@ func TestNewAccessRequest(t *testing.T) {
 				"grant_type": {"foo"},
 				"client_id":  {""},
 			},
-			expectErr: ErrInvalidRequest,
+			expectErr: ErrUnsupportedGrantType,
 			mock:      func() {},
 		},
 		{
@@ -263,7 +263,7 @@ func TestNewAccessRequestWithoutClientAuth(t *testing.T) {
 				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Any()).Times(0)
 			},
 			method:    "POST",
-			expectErr: ErrInvalidRequest,
+			expectErr: ErrUnsupportedGrantType,
 			handlers:  TokenEndpointHandlers{},
 		},
 		// Handler can skip client auth and ignores missing client.
