@@ -357,8 +357,9 @@ func (c *Handler) validateTokenClaims(ctx context.Context, claims jwt.Token) err
 		)
 	}
 
+	// An issue date in the future does not count, because it would make a distant expiry look close
 	issuedDate := time.Now()
-	if hasIssuedAt {
+	if hasIssuedAt && issuedAt.Before(issuedDate) {
 		issuedDate = issuedAt
 	}
 	if expiry.Sub(issuedDate) > c.Config.GetJWTMaxDuration(ctx) {
