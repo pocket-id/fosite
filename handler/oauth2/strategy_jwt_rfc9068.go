@@ -10,6 +10,7 @@ import (
 
 	"github.com/pkg/errors"
 
+	"github.com/ory/x/errorsx"
 	"github.com/pocket-id/fosite"
 	"github.com/pocket-id/fosite/token/jwt"
 )
@@ -51,6 +52,20 @@ func (h *RFC9068JWTStrategy) GenerateAccessToken(ctx context.Context, requester 
 	header.Add("typ", RFC9068JWTType)
 
 	return h.Signer.Generate(ctx, claims, header)
+}
+
+// ValidateAccessToken also checks the type, because ID tokens and other JWTs are signed with the same key (RFC 9068 section 4)
+func (h *RFC9068JWTStrategy) ValidateAccessToken(ctx context.Context, _ fosite.Requester, token string) error {
+	t, err := validate(ctx, h.Signer, token)
+	if err != nil {
+		return err
+	}
+
+	typ, _ := t.Header["typ"].(string)
+	if strings.TrimPrefix(strings.ToLower(typ), "application/") != RFC9068JWTType {
+		return errorsx.WithStack(fosite.ErrRequestUnauthorized.WithHintf("The token has the type '%s', but only '%s' marks an access token.", typ, RFC9068JWTType))
+	}
+	return nil
 }
 
 func validateRFC9068Claims(claims jwt.MapClaims) error {

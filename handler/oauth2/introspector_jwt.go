@@ -14,7 +14,9 @@ import (
 
 type StatelessJWTValidator struct {
 	jwt.Signer
-	Config interface {
+	// Strategy is optional and refuses tokens that are not access tokens, if it can tell them apart like RFC9068JWTStrategy
+	Strategy AccessTokenStrategy
+	Config   interface {
 		fosite.ScopeStrategyProvider
 	}
 }
@@ -75,9 +77,15 @@ func (v *StatelessJWTValidator) IntrospectToken(ctx context.Context, token strin
 		return "", err
 	}
 
-	// TODO: From here we assume it is an access token, but how do we know it is really and that is not an ID token?
-
 	requester := AccessTokenJWTToRequest(t)
+
+	// ID tokens are signed with the same key, and only the strategy knows how its access tokens differ from them
+	if v.Strategy != nil {
+		err = v.Strategy.ValidateAccessToken(ctx, requester, token)
+		if err != nil {
+			return "", err
+		}
+	}
 
 	if err := matchScopes(v.Config.GetScopeStrategy(ctx), requester.GetGrantedScopes(), scopes); err != nil {
 		return fosite.AccessToken, err

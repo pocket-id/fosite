@@ -127,9 +127,16 @@ func OAuth2TokenIntrospectionFactory(config fosite.Configurator, storage fosite.
 //
 // Due to the stateless nature of this factory, THE BUILT-IN REVOCATION MECHANISMS WILL NOT WORK.
 // If you need revocation, you can validate JWTs statefully, using the other factories.
+//
+// With the access tokens of NewOAuth2JWTStrategy, ID tokens signed with the same key are accepted as well, because nothing tells them apart.
+// Use NewOAuth2RFC9068JWTStrategy to refuse them, or always require a scope.
 func OAuth2StatelessJWTIntrospectionFactory(config fosite.Configurator, _ fosite.Storage, strategy interface{}) interface{} {
-	return &oauth2.StatelessJWTValidator{
+	validator := &oauth2.StatelessJWTValidator{
 		Signer: strategy.(jwt.Signer),
 		Config: config,
 	}
+	if provider, ok := strategy.(oauth2.AccessTokenStrategyProvider); ok {
+		validator.Strategy = provider.AccessTokenStrategy()
+	}
+	return validator
 }
