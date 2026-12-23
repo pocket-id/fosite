@@ -134,19 +134,11 @@ func (a *Request) GetSession() Session {
 }
 
 func (a *Request) Merge(request Requester) {
-	for _, scope := range request.GetRequestedScopes() {
-		a.AppendRequestedScope(scope)
-	}
-	for _, scope := range request.GetGrantedScopes() {
-		a.GrantScope(scope)
-	}
-
-	for _, aud := range request.GetRequestedAudience() {
-		a.AppendRequestedAudience(aud)
-	}
-	for _, aud := range request.GetGrantedAudience() {
-		a.GrantAudience(aud)
-	}
+	// Both requests can carry thousands of values, so they are not appended one by one, which compares every value with every other
+	a.RequestedScope = removeDuplicates(append(a.RequestedScope, request.GetRequestedScopes()...))
+	a.GrantedScope = removeDuplicates(append(a.GrantedScope, request.GetGrantedScopes()...))
+	a.RequestedAudience = removeDuplicates(append(a.RequestedAudience, request.GetRequestedAudience()...))
+	a.GrantedAudience = removeDuplicates(append(a.GrantedAudience, request.GetGrantedAudience()...))
 
 	a.ID = request.GetID()
 	a.RequestedAt = request.GetRequestedAt()

@@ -110,6 +110,20 @@ func TestMergeRequest(t *testing.T) {
 	assert.EqualValues(t, a.ID, b.ID)
 }
 
+func TestMergeIsLinearInTheNumberOfValues(t *testing.T) {
+	values := make(Arguments, 200_000)
+	for i := range values {
+		values[i] = strconv.Itoa(i)
+	}
+
+	start := time.Now()
+	r := NewRequest()
+	r.Merge(&Request{RequestedScope: values, GrantedScope: values, RequestedAudience: values, GrantedAudience: values})
+	assert.Len(t, r.GetRequestedScopes(), len(values))
+	assert.Len(t, r.GetGrantedScopes(), len(values))
+	assert.Less(t, time.Since(start), 10*time.Second, "comparing every pair of values takes far longer")
+}
+
 func TestSanitizeRequest(t *testing.T) {
 	a := &Request{
 		RequestedAt:    time.Now().UTC(),
