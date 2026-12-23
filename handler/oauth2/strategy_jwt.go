@@ -41,7 +41,12 @@ func (h *DefaultJWTStrategy) AccessTokenSignature(_ context.Context, token strin
 }
 
 func (h *DefaultJWTStrategy) GenerateAccessToken(ctx context.Context, requester fosite.Requester) (token string, signature string, err error) {
-	return h.generate(ctx, fosite.AccessToken, requester)
+	claims, header, err := h.prepareJWT(ctx, requester)
+	if err != nil {
+		return "", "", err
+	}
+
+	return h.Signer.Generate(ctx, claims, header)
 }
 
 func (h *DefaultJWTStrategy) ValidateAccessToken(ctx context.Context, _ fosite.Requester, token string) error {
@@ -86,16 +91,7 @@ func toRFCErr(v *jwt.ValidationError) *fosite.RFC6749Error {
 	}
 }
 
-func (h *DefaultJWTStrategy) generate(ctx context.Context, tokenType fosite.TokenType, requester fosite.Requester) (string, string, error) {
-	claims, header, err := h.prepareJWT(ctx, tokenType, requester)
-	if err != nil {
-		return "", "", err
-	}
-
-	return h.Signer.Generate(ctx, claims, header)
-}
-
-func (h *DefaultJWTStrategy) prepareJWT(ctx context.Context, tokenType fosite.TokenType, requester fosite.Requester) (jwt.MapClaims, *jwt.Headers, error) {
+func (h *DefaultJWTStrategy) prepareJWT(ctx context.Context, requester fosite.Requester) (jwt.MapClaims, *jwt.Headers, error) {
 	if jwtSession, ok := requester.GetSession().(JWTSessionContainer); !ok {
 		return nil, nil, errors.Errorf("Session must be of type JWTSessionContainer but got type: %T", requester.GetSession())
 	} else if claims := jwtSession.GetJWTClaims(); claims == nil {
@@ -104,7 +100,7 @@ func (h *DefaultJWTStrategy) prepareJWT(ctx context.Context, tokenType fosite.To
 		mapClaims := claims.
 			With(
 				time.Now().UTC(),
-				jwtSession.GetExpiresAt(tokenType),
+				jwtSession.GetExpiresAt(fosite.AccessToken),
 				requester.GetGrantedScopes(),
 				requester.GetGrantedAudience(),
 			).

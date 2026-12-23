@@ -17,17 +17,9 @@ import (
 func TestRFC6749Error(t *testing.T) {
 	t.Run("case=wrap", func(t *testing.T) {
 		orig := errors.New("hi")
-		wrap := new(RFC6749Error)
-		wrap.Wrap(orig)
+		wrap := new(RFC6749Error).WithWrap(orig)
 
 		assert.EqualValues(t, orig.(stackTracer).StackTrace(), wrap.StackTrace())
-	})
-
-	t.Run("case=wrap_self", func(t *testing.T) {
-		wrap := new(RFC6749Error)
-		wrap.Wrap(wrap)
-
-		assert.Empty(t, wrap.StackTrace())
 	})
 }
 

@@ -222,9 +222,6 @@ func (c *Handler) verify(ctx context.Context, verifier string, pkceRequest fosit
 			return errorsx.WithStack(fosite.ErrInvalidGrant.
 				WithHint("The PKCE code challenge did not match the code verifier."))
 		}
-		break
-	case "plain":
-		fallthrough
 	default:
 		if verifier != challenge {
 			return errorsx.WithStack(fosite.ErrInvalidGrant.

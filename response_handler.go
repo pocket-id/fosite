@@ -1,4 +1,5 @@
 // Copyright © 2025 Ory Corp
+// Modified by contributors to the Pocket ID fork.
 // SPDX-License-Identifier: Apache-2.0
 
 package fosite
@@ -42,10 +43,6 @@ func (rs ResponseModeTypes) Has(item ResponseModeType) bool {
 		}
 	}
 	return false
-}
-
-func NewDefaultResponseModeHandler() *DefaultResponseModeHandler {
-	return new(DefaultResponseModeHandler)
 }
 
 type DefaultResponseModeHandler struct{}

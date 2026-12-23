@@ -43,7 +43,6 @@ func TestOpenIDConnectExplicitFlow(t *testing.T) {
 		description    string
 		setup          func(oauthClient *oauth2.Config) string
 		authStatusCode int
-		authCodeURL    string
 		session        *defaultSession
 		expectAuthErr  string
 		expectTokenErr string

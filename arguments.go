@@ -1,9 +1,8 @@
 // Copyright © 2025 Ory Corp
+// Modified by contributors to the Pocket ID fork.
 // SPDX-License-Identifier: Apache-2.0
 
 package fosite
-
-import "strings"
 
 type Arguments []string
 
@@ -52,29 +51,8 @@ func (r Arguments) HasOneOf(items ...string) bool {
 	return false
 }
 
-// Deprecated: Use ExactOne, Matches or MatchesExact
-func (r Arguments) Exact(name string) bool {
-	return name == strings.Join(r, " ")
-}
-
 // ExactOne checks, by string case, that a single argument equals the provided
 // string.
 func (r Arguments) ExactOne(name string) bool {
 	return len(r) == 1 && r[0] == name
-}
-
-// MatchesExact checks, by order and string case, that the items provided equal
-// those in arguments.
-func (r Arguments) MatchesExact(items ...string) bool {
-	if len(r) != len(items) {
-		return false
-	}
-
-	for i, item := range items {
-		if item != r[i] {
-			return false
-		}
-	}
-
-	return true
 }

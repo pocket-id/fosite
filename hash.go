@@ -1,4 +1,5 @@
 // Copyright © 2025 Ory Corp
+// Modified by contributors to the Pocket ID fork.
 // SPDX-License-Identifier: Apache-2.0
 
 package fosite
@@ -10,7 +11,4 @@ type Hasher interface {
 	// Compare compares data with a hash and returns an error
 	// if the two do not match.
 	Compare(ctx context.Context, hash, data []byte) error
-
-	// Hash creates a hash from data or returns an error.
-	Hash(ctx context.Context, data []byte) ([]byte, error)
 }

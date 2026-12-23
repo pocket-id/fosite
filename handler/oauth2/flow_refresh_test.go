@@ -253,7 +253,7 @@ func TestRefreshFlow_HandleTokenEndpointRequest(t *testing.T) {
 							},
 						}
 
-						areq.Client.(*fosite.DefaultClientWithCustomTokenLifespans).SetTokenLifespans(&internal.TestLifespans)
+						areq.Client.(*fosite.DefaultClientWithCustomTokenLifespans).TokenLifespans = &internal.TestLifespans
 
 						token, sig, err := strategy.GenerateRefreshToken(context.Background(), nil)
 						require.NoError(t, err)

@@ -21,13 +21,6 @@ const (
 	JWTScopeFieldBoth
 )
 
-type JWTClaimsDefaults struct {
-	ExpiresAt time.Time
-	IssuedAt  time.Time
-	Issuer    string
-	Scope     []string
-}
-
 type JWTClaimsContainer interface {
 	// With returns a copy of itself with issuedAt, expiresAt, scope, audience set to the given values.
 	// These claims describe a single token, so they are overwritten every time a token is generated from the session.
@@ -223,19 +216,6 @@ func toTime(v interface{}, def time.Time) (t time.Time) {
 		t = time.Unix(a, 0).UTC()
 	}
 	return
-}
-
-// Add will add a key-value pair to the extra field
-func (c *JWTClaims) Add(key string, value interface{}) {
-	if c.Extra == nil {
-		c.Extra = make(map[string]interface{})
-	}
-	c.Extra[key] = value
-}
-
-// Get will get a value from the extra field based on a given key
-func (c JWTClaims) Get(key string) interface{} {
-	return c.ToMap()[key]
 }
 
 // ToMapClaims will return a jwt-go MapClaims representation

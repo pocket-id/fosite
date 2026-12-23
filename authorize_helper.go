@@ -6,7 +6,6 @@ package fosite
 
 import (
 	"context"
-	"fmt"
 	"html/template"
 	"io"
 	"net"
@@ -195,21 +194,6 @@ func WriteAuthorizeFormPostResponse(redirectURL string, parameters url.Values, t
 		RedirURL:   redirectURL,
 		Parameters: parameters,
 	})
-}
-
-// Deprecated: Do not use.
-func URLSetFragment(source *url.URL, fragment url.Values) {
-	var f string
-	for k, v := range fragment {
-		for _, vv := range v {
-			if len(f) != 0 {
-				f += fmt.Sprintf("&%s=%s", k, vv)
-			} else {
-				f += fmt.Sprintf("%s=%s", k, vv)
-			}
-		}
-	}
-	source.Fragment = f
 }
 
 func GetPostFormHTMLTemplate(ctx context.Context, f *Fosite) *template.Template {

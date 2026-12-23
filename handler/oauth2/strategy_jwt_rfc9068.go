@@ -32,7 +32,7 @@ func (h *RFC9068JWTStrategy) GenerateAccessToken(ctx context.Context, requester 
 	}
 
 	// Materialize Fosite's standard JWT claims before enforcing the RFC 9068 profile
-	claims, header, err := h.prepareJWT(ctx, fosite.AccessToken, requester)
+	claims, header, err := h.prepareJWT(ctx, requester)
 	if err != nil {
 		return "", "", err
 	}

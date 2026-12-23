@@ -258,7 +258,7 @@ func (f *Fosite) validateAuthorizeRedirectURI(ctx context.Context, request *Auth
 	return nil
 }
 
-func (f *Fosite) parseAuthorizeScope(_ *http.Request, request *AuthorizeRequest) error {
+func (f *Fosite) parseAuthorizeScope(request *AuthorizeRequest) error {
 	scopes, err := splitListParameter(request.Form, "scope")
 	if err != nil {
 		return err
@@ -301,7 +301,7 @@ func (f *Fosite) validateAuthorizePrompt(ctx context.Context, request *Authorize
 	return nil
 }
 
-func (f *Fosite) validateAuthorizeScope(ctx context.Context, _ *http.Request, request *AuthorizeRequest) error {
+func (f *Fosite) validateAuthorizeScope(ctx context.Context, request *AuthorizeRequest) error {
 	for _, permission := range request.GetRequestedScopes() {
 		if !f.Config.GetScopeStrategy(ctx)(request.Client.GetScopes(), permission) {
 			return errorsx.WithStack(ErrInvalidScope.WithHintf("The OAuth 2.0 Client is not allowed to request scope '%s'.", permission))
@@ -514,7 +514,7 @@ func (f *Fosite) newAuthorizeRequest(ctx context.Context, r *http.Request, isPAR
 				request.SetRequestedScopes(scopes)
 			}
 
-			if err := f.validateAuthorizeScope(ctx, r, request); err != nil {
+			if err := f.validateAuthorizeScope(ctx, request); err != nil {
 				return request, err
 			}
 
@@ -545,7 +545,7 @@ func (f *Fosite) newAuthorizeRequest(ctx context.Context, r *http.Request, isPAR
 		return request, err
 	}
 
-	if err = f.parseAuthorizeScope(r, request); err != nil {
+	if err = f.parseAuthorizeScope(request); err != nil {
 		return request, err
 	}
 
@@ -561,7 +561,7 @@ func (f *Fosite) newAuthorizeRequest(ctx context.Context, r *http.Request, isPAR
 		return request, err
 	}
 
-	if err = f.validateAuthorizeScope(ctx, r, request); err != nil {
+	if err = f.validateAuthorizeScope(ctx, request); err != nil {
 		return request, err
 	}
 

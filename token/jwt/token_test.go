@@ -428,10 +428,6 @@ func TestParser_Parse(t *testing.T) {
 				t.Errorf("[%v] Invalid token passed validation", data.name)
 			}
 
-			if (err == nil && !token.Valid()) || (err != nil && token.Valid()) {
-				t.Errorf("[%v] Inconsistent behavior between returned error and token.Valid", data.name)
-			}
-
 			if data.errors != 0 {
 				if err == nil {
 					t.Errorf("[%v] Expecting error.  Didn't get one.", data.name)
@@ -578,7 +574,7 @@ func TestParseWithClaimsRefusesAnOversizedTokenBeforeDecodingIt(t *testing.T) {
 		token := NewWithClaims(SigningMethodNone, MapClaims{"pad": strings.Repeat("a", padding)})
 		raw, err := token.SignedString(UnsafeAllowNoneSignatureType)
 		require.NoError(t, err)
-		_, err = Parse(raw, keyFunc)
+		_, err = ParseWithClaims(raw, MapClaims{}, keyFunc)
 		return err
 	}
 

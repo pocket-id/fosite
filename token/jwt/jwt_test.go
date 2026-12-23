@@ -64,33 +64,6 @@ var header = &Headers{
 	},
 }
 
-func TestHash(t *testing.T) {
-	for k, tc := range []struct {
-		d        string
-		strategy Signer
-	}{
-		{
-			d: "RS256",
-			strategy: &DefaultSigner{GetPrivateKey: func(_ context.Context) (any, error) {
-				return gen.MustRSAKey(), nil
-			}},
-		},
-		{
-			d: "ES256",
-			strategy: &DefaultSigner{GetPrivateKey: func(_ context.Context) (any, error) {
-				return gen.MustES256Key(), nil
-			}},
-		},
-	} {
-		t.Run(fmt.Sprintf("case=%d/strategy=%s", k, tc.d), func(t *testing.T) {
-			in := []byte("foo")
-			out, err := tc.strategy.Hash(t.Context(), in)
-			assert.NoError(t, err)
-			assert.NotEqual(t, in, out)
-		})
-	}
-}
-
 func TestAssign(t *testing.T) {
 	for k, c := range [][]map[string]any{
 		{
@@ -178,15 +151,12 @@ func TestGenerateJWT(t *testing.T) {
 				require.Equal(t, kid, decoded.Header["kid"])
 			}
 
-			_, err = tc.strategy.Validate(t.Context(), token)
-			require.NoError(t, err)
-
-			_, err = tc.strategy.Validate(t.Context(), token+"."+"0123456789")
+			_, err = tc.strategy.Decode(t.Context(), token+"."+"0123456789")
 			require.Error(t, err)
 
 			partToken := strings.Split(token, ".")[2]
 
-			_, err = tc.strategy.Validate(t.Context(), partToken)
+			_, err = tc.strategy.Decode(t.Context(), partToken)
 			require.Error(t, err)
 
 			// Reset private key
@@ -200,7 +170,7 @@ func TestGenerateJWT(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, token)
 
-			_, err = tc.strategy.Validate(t.Context(), token)
+			_, err = tc.strategy.Decode(t.Context(), token)
 			require.Error(t, err)
 
 			// Lets validate the nbf claim
@@ -210,10 +180,8 @@ func TestGenerateJWT(t *testing.T) {
 			token, _, err = tc.strategy.Generate(t.Context(), claims.ToMapClaims(), header)
 			require.NoError(t, err)
 			require.NotNil(t, token)
-			// t.Logf("%s.%s", token, sig)
-			sig, err = tc.strategy.Validate(t.Context(), token)
+			_, err = tc.strategy.Decode(t.Context(), token)
 			require.Error(t, err)
-			require.Empty(t, sig, "%s", err)
 		})
 	}
 }
@@ -247,7 +215,7 @@ func TestValidateSignatureRejectsJWT(t *testing.T) {
 				"foo.",
 				".foo",
 			} {
-				_, err := tc.strategy.Validate(t.Context(), c)
+				_, err := tc.strategy.Decode(t.Context(), c)
 				assert.Error(t, err)
 				t.Logf("Passed test case %d", k)
 			}
@@ -334,9 +302,7 @@ func TestEd25519JSONWebKey(t *testing.T) {
 			assert.Equal(t, "alice", decoded.Claims["sub"])
 			assert.Equal(t, "EdDSA", decoded.Header["alg"])
 
-			validatedSig, err := strategy.Validate(t.Context(), token)
-			require.NoError(t, err)
-			assert.Equal(t, sig, validatedSig)
+			assert.True(t, strings.HasSuffix(token, "."+sig))
 		})
 	}
 }
@@ -374,14 +340,11 @@ func TestMLDSAKeys(t *testing.T) {
 				assert.Equal(t, params.String(), decoded.Method.String())
 				assert.Equal(t, "alice", decoded.Claims["sub"])
 
-				validatedSig, err := strategy.Validate(t.Context(), token)
-				require.NoError(t, err)
-				assert.Equal(t, sig, validatedSig)
+				assert.True(t, strings.HasSuffix(token, "."+sig))
 
 				// The public key verifies the token through ParseWithClaims too
-				parsed, err := ParseWithClaims(token, MapClaims{}, func(*Token) (any, error) { return privateKey.PublicKey(), nil })
+				_, err = ParseWithClaims(token, MapClaims{}, func(*Token) (any, error) { return privateKey.PublicKey(), nil })
 				require.NoError(t, err)
-				assert.True(t, parsed.Valid())
 			})
 		}
 	}
@@ -500,16 +463,14 @@ func TestParseWithJSONWebKeyAlgorithm(t *testing.T) {
 
 	t.Run("a key that names the token's algorithm verifies", func(t *testing.T) {
 		public := mustJWK(t, &rsaKey.PublicKey, "", "PS256")
-		parsed, err := ParseWithClaims(token, MapClaims{}, func(*Token) (any, error) { return public, nil })
+		_, err = ParseWithClaims(token, MapClaims{}, func(*Token) (any, error) { return public, nil })
 		require.NoError(t, err)
-		assert.True(t, parsed.Valid())
 	})
 
 	t.Run("a key that names no algorithm verifies any its type allows", func(t *testing.T) {
 		public := mustJWK(t, &rsaKey.PublicKey, "", "")
-		parsed, err := ParseWithClaims(token, MapClaims{}, func(*Token) (any, error) { return public, nil })
+		_, err = ParseWithClaims(token, MapClaims{}, func(*Token) (any, error) { return public, nil })
 		require.NoError(t, err)
-		assert.True(t, parsed.Valid())
 	})
 }
 
@@ -585,9 +546,8 @@ func TestKeySet(t *testing.T) {
 
 		public, err := jwk.PublicSetOf(set)
 		require.NoError(t, err)
-		parsed, err := ParseWithClaims(token, MapClaims{}, func(*Token) (any, error) { return public, nil })
+		_, err = ParseWithClaims(token, MapClaims{}, func(*Token) (any, error) { return public, nil })
 		require.NoError(t, err)
-		assert.True(t, parsed.Valid())
 	})
 }
 
@@ -627,7 +587,7 @@ func TestKeySetRotation(t *testing.T) {
 	// The classical key still signs when a client asks for its algorithm
 	requested, _, err := during.Generate(t.Context(), claims, &Headers{Extra: map[string]any{"alg": "RS256"}})
 	require.NoError(t, err)
-	_, err = during.Validate(t.Context(), requested)
+	_, err = during.Decode(t.Context(), requested)
 	require.NoError(t, err)
 
 	// After the rotation the classical key is retired and its tokens no longer verify

@@ -126,8 +126,6 @@ var fositeStore = &storage.MemoryStore{
 	RefreshTokenRequestIDs: map[string]string{},
 	PARSessions:            map[string]fosite.AuthorizeRequester{},
 	DeviceAuths:            map[string]fosite.DeviceRequester{},
-	DeviceCodesRequestIDs:  map[string]storage.DeviceAuthPair{},
-	UserCodesRequestIDs:    map[string]string{},
 }
 
 type defaultSession struct {

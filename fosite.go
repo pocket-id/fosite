@@ -142,9 +142,6 @@ type Configurator interface {
 	ClientAuthenticationStrategyProvider
 	ResponseModeHandlerExtensionProvider
 	SendDebugMessagesToClientsProvider
-	JWKSFetcherStrategyProvider
-	ClientAuthenticationStrategyProvider
-	ResponseModeHandlerExtensionProvider
 	MessageCatalogProvider
 	FormPostHTMLTemplateProvider
 	TokenURLProvider

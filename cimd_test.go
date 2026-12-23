@@ -193,18 +193,6 @@ func TestClientMetadataDocument_TokenEndpointAuthMethods(t *testing.T) {
 	assert.Empty(t, empty.TokenEndpointAuthMethods())
 }
 
-func TestClientMetadataDocument_UnmarshalJSON(t *testing.T) {
-	var doc ClientMetadataDocument
-	require.NoError(t, json.Unmarshal([]byte(`{
-		"client_id":"https://app.example.com/oauth/client",
-		"client_name":"Example",
-		"custom_metadata":{"enabled":true}
-	}`), &doc))
-
-	assert.Equal(t, "Example", doc.ClientName)
-	assert.JSONEq(t, `{"enabled":true}`, string(doc.AdditionalMetadata["custom_metadata"]))
-}
-
 func TestNewCIMDClient(t *testing.T) {
 	const id = "https://app.example.com/oauth/client"
 	doc := &ClientMetadataDocument{

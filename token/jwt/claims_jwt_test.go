@@ -42,11 +42,6 @@ var jwtClaimsMap = map[string]interface{}{
 	"baz": jwtClaims.Extra["baz"],
 }
 
-func TestClaimAddGetString(t *testing.T) {
-	jwtClaims.Add("foo", "bar")
-	assert.Equal(t, "bar", jwtClaims.Get("foo"))
-}
-
 func TestClaimsToMapSetsID(t *testing.T) {
 	assert.NotEmpty(t, (&JWTClaims{}).ToMap()["jti"])
 }

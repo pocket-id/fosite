@@ -7,7 +7,6 @@ package oauth2_test
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"testing"
 	"time"
 
@@ -38,7 +37,6 @@ func TestClientCredentials_HandleTokenEndpointRequest(t *testing.T) {
 	for k, c := range []struct {
 		description string
 		mock        func()
-		req         *http.Request
 		expectErr   error
 	}{
 		{
@@ -101,7 +99,7 @@ func TestClientCredentials_HandleTokenEndpointRequest(t *testing.T) {
 
 func TestClientCredentials_PopulateTokenEndpointResponse(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	store := internal.NewMockClientCredentialsGrantStorage(ctrl)
+	store := internal.NewMockAccessTokenStorage(ctrl)
 	provider := internal.NewMockAccessTokenStorageProvider(ctrl)
 	chgen := internal.NewMockAccessTokenStrategy(ctrl)
 	chgenp := internal.NewMockAccessTokenStrategyProvider(ctrl)
@@ -120,7 +118,6 @@ func TestClientCredentials_PopulateTokenEndpointResponse(t *testing.T) {
 	for k, c := range []struct {
 		description string
 		mock        func()
-		req         *http.Request
 		expectErr   error
 	}{
 		{

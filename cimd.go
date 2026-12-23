@@ -91,40 +91,36 @@ func ValidateCIMDURL(u *url.URL) error {
 }
 
 // ClientMetadataDocument contains registered OAuth client metadata published at a Client Identifier URL.
-//
-// AdditionalMetadata preserves registered extensions and future metadata members
-// that this version of Fosite does not interpret.
 type ClientMetadataDocument struct {
-	ClientID                          string                     `json:"client_id"`
-	RedirectURIs                      []string                   `json:"redirect_uris"`
-	TokenEndpointAuthMethod           string                     `json:"token_endpoint_auth_method"`
-	TokenEndpointAuthMethodsSupported []string                   `json:"token_endpoint_auth_methods_supported"`
-	GrantTypes                        []string                   `json:"grant_types"`
-	ResponseTypes                     []string                   `json:"response_types"`
-	ClientName                        string                     `json:"client_name"`
-	ClientURI                         string                     `json:"client_uri"`
-	LogoURI                           string                     `json:"logo_uri"`
-	Scope                             string                     `json:"scope"`
-	Contacts                          []string                   `json:"contacts"`
-	TOSURI                            string                     `json:"tos_uri"`
-	PolicyURI                         string                     `json:"policy_uri"`
-	JWKSURI                           string                     `json:"jwks_uri"`
-	JWKS                              jwk.Set                    `json:"jwks"`
-	SoftwareID                        string                     `json:"software_id"`
-	SoftwareVersion                   string                     `json:"software_version"`
-	SoftwareStatement                 string                     `json:"software_statement"`
-	RequestURIs                       []string                   `json:"request_uris"`
-	RequestObjectSigningAlgorithm     string                     `json:"request_object_signing_alg"`
-	TokenEndpointAuthSigningAlg       string                     `json:"token_endpoint_auth_signing_alg"`
-	PostLogoutRedirectURIs            []string                   `json:"post_logout_redirect_uris"`
-	AdditionalMetadata                map[string]json.RawMessage `json:"-"`
+	ClientID                          string   `json:"client_id"`
+	RedirectURIs                      []string `json:"redirect_uris"`
+	TokenEndpointAuthMethod           string   `json:"token_endpoint_auth_method"`
+	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
+	GrantTypes                        []string `json:"grant_types"`
+	ResponseTypes                     []string `json:"response_types"`
+	ClientName                        string   `json:"client_name"`
+	ClientURI                         string   `json:"client_uri"`
+	LogoURI                           string   `json:"logo_uri"`
+	Scope                             string   `json:"scope"`
+	Contacts                          []string `json:"contacts"`
+	TOSURI                            string   `json:"tos_uri"`
+	PolicyURI                         string   `json:"policy_uri"`
+	JWKSURI                           string   `json:"jwks_uri"`
+	JWKS                              jwk.Set  `json:"jwks"`
+	SoftwareID                        string   `json:"software_id"`
+	SoftwareVersion                   string   `json:"software_version"`
+	SoftwareStatement                 string   `json:"software_statement"`
+	RequestURIs                       []string `json:"request_uris"`
+	RequestObjectSigningAlgorithm     string   `json:"request_object_signing_alg"`
+	TokenEndpointAuthSigningAlg       string   `json:"token_endpoint_auth_signing_alg"`
+	PostLogoutRedirectURIs            []string `json:"post_logout_redirect_uris"`
 
 	// Presence of these values is forbidden by the CIMD credential restrictions.
 	ClientSecret          *string `json:"client_secret"`
 	ClientSecretExpiresAt *int64  `json:"client_secret_expires_at"`
 }
 
-// UnmarshalJSON decodes known metadata and retains unrecognized members for provider policy and change detection.
+// UnmarshalJSON decodes the metadata and parses its key set
 func (d *ClientMetadataDocument) UnmarshalJSON(data []byte) error {
 	type documentAlias ClientMetadataDocument
 
@@ -155,48 +151,9 @@ func (d *ClientMetadataDocument) UnmarshalJSON(data []byte) error {
 		}
 	}
 
-	var additional map[string]json.RawMessage
-	if err := json.Unmarshal(data, &additional); err != nil {
-		return err
-	}
-	for _, key := range clientMetadataDocumentKnownFields {
-		delete(additional, key)
-	}
-	if len(additional) == 0 {
-		additional = nil
-	}
-
 	*d = ClientMetadataDocument(decoded.documentAlias)
 	d.JWKS = keys
-	d.AdditionalMetadata = additional
 	return nil
-}
-
-var clientMetadataDocumentKnownFields = []string{
-	"client_id",
-	"redirect_uris",
-	"token_endpoint_auth_method",
-	"token_endpoint_auth_methods_supported",
-	"grant_types",
-	"response_types",
-	"client_name",
-	"client_uri",
-	"logo_uri",
-	"scope",
-	"contacts",
-	"tos_uri",
-	"policy_uri",
-	"jwks_uri",
-	"jwks",
-	"software_id",
-	"software_version",
-	"software_statement",
-	"request_uris",
-	"request_object_signing_alg",
-	"token_endpoint_auth_signing_alg",
-	"post_logout_redirect_uris",
-	"client_secret",
-	"client_secret_expires_at",
 }
 
 // TokenEndpointAuthMethods returns the token endpoint authentication methods the client declares, of which the authorization server picks one it supports

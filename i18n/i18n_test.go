@@ -1,4 +1,5 @@
 // Copyright © 2025 Ory Corp
+// Modified by contributors to the Pocket ID fork.
 // SPDX-License-Identifier: Apache-2.0
 
 package i18n
@@ -40,9 +41,9 @@ func TestSimpleTranslation(t *testing.T) {
 		},
 	})
 
-	msg := GetMessage(catalog, "badRequestMethod", language.Spanish, "GET")
+	msg := catalog.GetMessage("badRequestMethod", language.Spanish, "GET")
 	assert.Equal(t, msg, "El método HTTP es 'GET', esperado 'POST'.")
 
-	msg = GetMessage(catalog, "badRequestBody", language.English, "GET")
+	msg = catalog.GetMessage("badRequestBody", language.English, "GET")
 	assert.Equal(t, msg, "Unable to parse HTTP body, make sure to send a properly formatted form request body.")
 }

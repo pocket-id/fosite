@@ -23,7 +23,6 @@ type Token struct {
 	Header map[string]any // The first segment of the token
 	Claims MapClaims      // The second segment of the token
 	Method jwa.SignatureAlgorithm
-	valid  bool
 }
 
 // SigningMethodNone is the "none" algorithm of unsigned tokens
@@ -56,21 +55,6 @@ func IsSupportedSignatureAlgorithm(alg jwa.SignatureAlgorithm) bool {
 	default:
 		return false
 	}
-}
-
-// Valid informs if the token was verified against a given verification key
-// and claims are valid
-func (t *Token) Valid() bool {
-	return t.valid
-}
-
-// Claims is a port from https://github.com/dgrijalva/jwt-go/blob/master/claims.go
-// including its validation methods
-//
-// > For a type to be a Claims object, it must just have a Valid method that determines
-// if the token is invalid for any supported reason
-type Claims interface {
-	Valid() error
 }
 
 // NewWithClaims creates an unverified Token with the given claims and signing method
@@ -224,10 +208,6 @@ func headerMap(msg *jws.Message) (map[string]any, error) {
 // The key may be a raw public or symmetric key, a jwk.Key, or a jwk.Set from which the key with the token's key ID and algorithm verifies it
 type Keyfunc func(*Token) (any, error)
 
-func Parse(tokenString string, keyFunc Keyfunc) (*Token, error) {
-	return ParseWithClaims(tokenString, MapClaims{}, keyFunc)
-}
-
 // MaxTokenLength bounds a token from a client, with room for a certificate chain in its header and as much again for its claims
 // The header and the claims are decoded before the signature is verified, which takes up to 90 times their size in memory
 const MaxTokenLength = 128 << 10
@@ -302,16 +282,7 @@ func ParseWithClaims(rawToken string, claims MapClaims, keyFunc Keyfunc) (*Token
 	// Validate claims
 	// This validation is performed to be backwards compatible
 	// with jwt-go library behavior
-	if err := claims.Valid(); err != nil {
-		if e, ok := err.(*ValidationError); !ok {
-			err = &ValidationError{Inner: e, Errors: ValidationErrorClaimsInvalid}
-		}
-		return token, err
-	}
-
-	// set token as verified and validated
-	token.valid = true
-	return token, nil
+	return token, claims.Valid()
 }
 
 // verifySignature checks the token's signature with a key its algorithm may use

@@ -10,7 +10,6 @@ import (
 	"net/url"
 
 	"go.opentelemetry.io/otel/trace"
-	"golang.org/x/text/language"
 
 	"github.com/ory/x/errorsx"
 	"github.com/ory/x/otelx"
@@ -178,7 +177,6 @@ type IntrospectionResponse struct {
 	AccessRequester AccessRequester `json:"extra"`
 	TokenUse        TokenUse        `json:"token_use,omitempty"`
 	AccessTokenType string          `json:"token_type,omitempty"`
-	Lang            language.Tag    `json:"-"`
 }
 
 func (r *IntrospectionResponse) IsActive() bool {

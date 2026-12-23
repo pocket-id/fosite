@@ -60,8 +60,6 @@ type AccessTokenStorage interface {
 	CreateAccessTokenSession(ctx context.Context, signature string, request fosite.Requester) (err error)
 
 	GetAccessTokenSession(ctx context.Context, signature string, session fosite.Session) (request fosite.Requester, err error)
-
-	DeleteAccessTokenSession(ctx context.Context, signature string) (err error)
 }
 
 type AccessTokenStorageProvider interface {

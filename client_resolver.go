@@ -89,14 +89,6 @@ type CIMDClientMaterializer interface {
 	MaterializeCIMDClient(context.Context, *ClientMetadataDocument) (Client, error)
 }
 
-// CIMDClientMaterializerFunc implements CIMDClientMaterializer for a function.
-type CIMDClientMaterializerFunc func(context.Context, *ClientMetadataDocument) (Client, error)
-
-// MaterializeCIMDClient calls f.
-func (f CIMDClientMaterializerFunc) MaterializeCIMDClient(ctx context.Context, document *ClientMetadataDocument) (Client, error) {
-	return f(ctx, document)
-}
-
 // CIMDClientPolicy applies authorization-server policy before and after discovery.
 type CIMDClientPolicy interface {
 	AllowCIMDClient(context.Context, string) error

@@ -7,7 +7,6 @@ package integration_test
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -77,7 +76,6 @@ func TestRefreshTokenFlow(t *testing.T) {
 		params        []oauth2.AuthCodeOption
 		check         func(t *testing.T, c *oauth2.Config, original, refreshed *oauth2.Token, or, rr *introspectionResponse)
 		beforeRefresh func(t *testing.T)
-		mockServer    func(t *testing.T) *httptest.Server
 	}{
 		{
 			description: "should fail because refresh scope missing",

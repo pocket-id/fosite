@@ -114,13 +114,11 @@ func TestAuthenticateClient(t *testing.T) {
 	defer ts.Close()
 
 	for k, tc := range []struct {
-		d             string
-		client        *DefaultOpenIDConnectClient
-		assertionType string
-		assertion     string
-		r             *http.Request
-		form          url.Values
-		expectErr     error
+		d         string
+		client    *DefaultOpenIDConnectClient
+		r         *http.Request
+		form      url.Values
+		expectErr error
 	}{
 		{
 			d:         "should fail because authentication can not be determined",

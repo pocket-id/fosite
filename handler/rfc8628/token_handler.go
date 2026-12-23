@@ -52,10 +52,6 @@ func (c *DeviceCodeTokenEndpointHandler) CanHandleTokenEndpointRequest(ctx conte
 	return requester.GetGrantTypes().ExactOne(string(fosite.GrantTypeDeviceCode))
 }
 
-func (v DeviceCodeTokenEndpointHandler) CanHandleRequest(requester fosite.AccessRequester) bool {
-	return requester.GetGrantTypes().ExactOne(string(fosite.GrantTypeDeviceCode))
-}
-
 func (c *DeviceCodeTokenEndpointHandler) PopulateTokenEndpointResponse(ctx context.Context, requester fosite.AccessRequester, responder fosite.AccessResponder) error {
 	if !c.CanHandleTokenEndpointRequest(ctx, requester) {
 		return errorsx.WithStack(fosite.ErrUnknownRequest)
@@ -132,7 +128,7 @@ func (c *DeviceCodeTokenEndpointHandler) PopulateTokenEndpointResponse(ctx conte
 		return errors.WithStack(fosite.ErrServerError.WithWrap(err).WithDebug(err.Error()))
 	}
 
-	lifeSpan := fosite.GetEffectiveLifespan(requester.GetClient(), c.getGrantType(requester), fosite.AccessToken, c.Config.GetAccessTokenLifespan(ctx))
+	lifeSpan := fosite.GetEffectiveLifespan(requester.GetClient(), fosite.GrantTypeDeviceCode, fosite.AccessToken, c.Config.GetAccessTokenLifespan(ctx))
 	responder.SetAccessToken(accessToken)
 	responder.SetTokenType("bearer")
 	responder.SetExpiresIn(getExpiresIn(requester, fosite.AccessToken, lifeSpan, time.Now().UTC()))
@@ -159,7 +155,7 @@ func (c *DeviceCodeTokenEndpointHandler) HandleTokenEndpointRequest(ctx context.
 		return err
 	}
 
-	if err = c.validateCode(ctx, requester, code); err != nil {
+	if err = c.validateCode(ctx, code); err != nil {
 		return errorsx.WithStack(err)
 	}
 
@@ -206,10 +202,10 @@ func (c *DeviceCodeTokenEndpointHandler) HandleTokenEndpointRequest(ctx context.
 		requester.GrantAudience(audience)
 	}
 
-	atLifespan := fosite.GetEffectiveLifespan(requester.GetClient(), c.getGrantType(requester), fosite.AccessToken, c.Config.GetAccessTokenLifespan(ctx))
+	atLifespan := fosite.GetEffectiveLifespan(requester.GetClient(), fosite.GrantTypeDeviceCode, fosite.AccessToken, c.Config.GetAccessTokenLifespan(ctx))
 	requester.GetSession().SetExpiresAt(fosite.AccessToken, oauth2.AccessTokenExpiresAt(atLifespan))
 
-	rtLifespan := fosite.GetEffectiveLifespan(requester.GetClient(), c.getGrantType(requester), fosite.RefreshToken, c.Config.GetRefreshTokenLifespan(ctx))
+	rtLifespan := fosite.GetEffectiveLifespan(requester.GetClient(), fosite.GrantTypeDeviceCode, fosite.RefreshToken, c.Config.GetRefreshTokenLifespan(ctx))
 	if rtLifespan > -1 {
 		requester.GetSession().SetExpiresAt(fosite.RefreshToken, time.Now().UTC().Add(rtLifespan).Round(time.Second))
 	}
@@ -265,7 +261,7 @@ func (c DeviceCodeTokenEndpointHandler) deviceCode(ctx context.Context, requeste
 	return
 }
 
-func (c DeviceCodeTokenEndpointHandler) validateCode(ctx context.Context, requester fosite.Requester, code string) error {
+func (c DeviceCodeTokenEndpointHandler) validateCode(ctx context.Context, code string) error {
 	shouldRateLimit, err := c.Strategy.DeviceRateLimitStrategy().ShouldRateLimit(ctx, code)
 	if err != nil {
 		return err
@@ -315,10 +311,6 @@ func (v DeviceCodeTokenEndpointHandler) validateGrantTypes(requester fosite.Acce
 	}
 
 	return nil
-}
-
-func (v DeviceCodeTokenEndpointHandler) getGrantType(requester fosite.AccessRequester) fosite.GrantType {
-	return fosite.GrantTypeDeviceCode
 }
 
 func getExpiresIn(r fosite.Requester, key fosite.TokenType, defaultLifespan time.Duration, now time.Time) time.Duration {

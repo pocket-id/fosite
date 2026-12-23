@@ -58,11 +58,6 @@ func (c *AuthorizeExplicitGrantHandler) HandleAuthorizeEndpointRequest(ctx conte
 
 	ar.SetDefaultResponseMode(fosite.ResponseModeQuery)
 
-	// Disabled because this is already handled at the authorize_request_handler
-	// if !ar.GetClient().GetResponseTypes().Has("code") {
-	// 	 return errorsx.WithStack(fosite.ErrInvalidGrant)
-	// }
-
 	if !c.secureChecker(ctx)(ctx, ar.GetRedirectURI()) {
 		return errorsx.WithStack(fosite.ErrInvalidRequest.WithHint("Redirect URL is using an insecure protocol, http is only allowed for hosts with suffix 'localhost', for example: http://myapp.localhost/."))
 	}

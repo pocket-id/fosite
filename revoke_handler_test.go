@@ -37,7 +37,6 @@ func TestNewRevocationRequest(t *testing.T) {
 		mock      func()
 		method    string
 		expectErr error
-		expect    *AccessRequest
 		handlers  RevocationHandlers
 	}{
 		{

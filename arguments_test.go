@@ -1,4 +1,5 @@
 // Copyright © 2025 Ory Corp
+// Modified by contributors to the Pocket ID fork.
 // SPDX-License-Identifier: Apache-2.0
 
 package fosite
@@ -41,21 +42,6 @@ var exactTests = []exactTestCase{
 		exact:  "baz",
 		expect: false,
 	},
-}
-
-func TestArgumentsExact(t *testing.T) {
-	testCases := append(exactTests, []exactTestCase{
-		{
-			args:   Arguments{"foo", "bar"},
-			exact:  "foo bar",
-			expect: true,
-		},
-	}...)
-
-	for k, c := range testCases {
-		assert.Equal(t, c.expect, c.args.Exact(c.exact), "%d", k)
-		t.Logf("Passed test case %d", k)
-	}
 }
 
 func TestArgumentsExactOne(t *testing.T) {
@@ -182,33 +168,6 @@ var matchesTests = []matchesTestCase{
 		is:     []string{"baz"},
 		expect: false,
 	},
-}
-
-func TestArgumentsMatchesExact(t *testing.T) {
-	testCases := append(matchesTests, []matchesTestCase{
-		// should fail if items are out of order
-		{
-			args:   Arguments{"foo", "bar"},
-			is:     []string{"bar", "foo"},
-			expect: false,
-		},
-		// should fail due to case-sensitivity.
-		{
-			args:   Arguments{"fOo", "bar"},
-			is:     []string{"foo", "BaR"},
-			expect: false,
-		},
-		// duplicate items should return allowed.
-		{
-			args:   Arguments{"foo", "foo"},
-			is:     []string{"foo", "foo"},
-			expect: true,
-		},
-	}...)
-	for k, c := range testCases {
-		assert.Equal(t, c.expect, c.args.MatchesExact(c.is...), "%d", k)
-		t.Logf("Passed test case %d", k)
-	}
 }
 
 func TestArgumentsMatches(t *testing.T) {

@@ -22,7 +22,7 @@ func TestDefaultClientWithCustomTokenLifespans(t *testing.T) {
 	require.Equal(t, time.Minute*42, GetEffectiveLifespan(clc, GrantTypeAuthorizationCode, IDToken, time.Minute*42))
 
 	customLifespan := 36 * time.Hour
-	clc.SetTokenLifespans(&ClientLifespanConfig{AuthorizationCodeGrantIDTokenLifespan: &customLifespan})
+	clc.TokenLifespans = &ClientLifespanConfig{AuthorizationCodeGrantIDTokenLifespan: &customLifespan}
 	assert.NotEqual(t, clc.GetTokenLifespans(), nil)
 
 	require.Equal(t, customLifespan, GetEffectiveLifespan(clc, GrantTypeAuthorizationCode, IDToken, time.Minute*42))

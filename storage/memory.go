@@ -6,7 +6,6 @@ package storage
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
@@ -42,11 +41,6 @@ type PublicKeyScopes struct {
 	Scopes []string
 }
 
-type DeviceAuthPair struct {
-	d string
-	u string
-}
-
 type MemoryStore struct {
 	Clients         map[string]fosite.Client
 	AuthorizeCodes  map[string]StoreAuthorizeCode
@@ -60,8 +54,6 @@ type MemoryStore struct {
 	// In-memory request ID to token signatures
 	AccessTokenRequestIDs  map[string]string
 	RefreshTokenRequestIDs map[string]string
-	DeviceCodesRequestIDs  map[string]DeviceAuthPair
-	UserCodesRequestIDs    map[string]string
 	// Public keys to check signature in auth grant jwt assertion.
 	IssuerPublicKeys map[string]IssuerPublicKeys
 	PARSessions      map[string]fosite.AuthorizeRequester
@@ -77,7 +69,6 @@ type MemoryStore struct {
 	blacklistedJTIsMutex        sync.RWMutex
 	accessTokenRequestIDsMutex  sync.RWMutex
 	refreshTokenRequestIDsMutex sync.RWMutex
-	deviceAuthsRequestIDsMutex  sync.RWMutex
 	issuerPublicKeysMutex       sync.RWMutex
 	parSessionsMutex            sync.RWMutex
 }
@@ -94,8 +85,6 @@ func NewMemoryStore() *MemoryStore {
 		Users:                  make(map[string]MemoryUserRelation),
 		AccessTokenRequestIDs:  make(map[string]string),
 		RefreshTokenRequestIDs: make(map[string]string),
-		DeviceCodesRequestIDs:  make(map[string]DeviceAuthPair),
-		UserCodesRequestIDs:    make(map[string]string),
 		BlacklistedJTIs:        make(map[string]time.Time),
 		IssuerPublicKeys:       make(map[string]IssuerPublicKeys),
 		PARSessions:            make(map[string]fosite.AuthorizeRequester),
@@ -152,8 +141,7 @@ type StoreAuthorizeCode struct {
 }
 
 type StoreRefreshToken struct {
-	active               bool
-	accessTokenSignature string
+	active bool
 	fosite.Requester
 }
 
@@ -207,8 +195,6 @@ func NewExampleStore() *MemoryStore {
 		DeviceAuths:            make(map[string]fosite.DeviceRequester),
 		AccessTokenRequestIDs:  map[string]string{},
 		RefreshTokenRequestIDs: map[string]string{},
-		DeviceCodesRequestIDs:  make(map[string]DeviceAuthPair),
-		UserCodesRequestIDs:    make(map[string]string),
 		IssuerPublicKeys:       map[string]IssuerPublicKeys{},
 		PARSessions:            map[string]fosite.AuthorizeRequester{},
 	}
@@ -250,20 +236,6 @@ func (s *MemoryStore) GetClient(_ context.Context, id string) (fosite.Client, er
 		return nil, fosite.ErrNotFound
 	}
 	return cl, nil
-}
-
-func (s *MemoryStore) SetTokenLifespans(clientID string, lifespans *fosite.ClientLifespanConfig) error {
-	s.clientsMutex.RLock()
-	defer s.clientsMutex.RUnlock()
-
-	if client, ok := s.Clients[clientID]; ok {
-		if clc, ok := client.(*fosite.DefaultClientWithCustomTokenLifespans); ok {
-			clc.SetTokenLifespans(lifespans)
-			return nil
-		}
-		return fosite.ErrorToRFC6749Error(errors.New("failed to set token lifespans due to failed client type assertion"))
-	}
-	return fosite.ErrNotFound
 }
 
 func (s *MemoryStore) ClientAssertionJWTValid(_ context.Context, jti string) error {
@@ -403,7 +375,7 @@ func (s *MemoryStore) DeleteAccessTokenSession(_ context.Context, signature stri
 	return nil
 }
 
-func (s *MemoryStore) CreateRefreshTokenSession(_ context.Context, signature, accessTokenSignature string, req fosite.Requester) error {
+func (s *MemoryStore) CreateRefreshTokenSession(_ context.Context, signature, _ string, req fosite.Requester) error {
 	// We first lock refreshTokenRequestIDsMutex and then refreshTokensMutex because this is the same order
 	// locking happens in RevokeRefreshToken and using the same order prevents deadlocks.
 	s.refreshTokenRequestIDsMutex.Lock()
@@ -411,7 +383,7 @@ func (s *MemoryStore) CreateRefreshTokenSession(_ context.Context, signature, ac
 	s.refreshTokensMutex.Lock()
 	defer s.refreshTokensMutex.Unlock()
 
-	s.RefreshTokens[signature] = StoreRefreshToken{active: true, Requester: req, accessTokenSignature: accessTokenSignature}
+	s.RefreshTokens[signature] = StoreRefreshToken{active: true, Requester: req}
 	s.RefreshTokenRequestIDs[req.GetID()] = signature
 	return nil
 }
@@ -597,14 +569,11 @@ func (s *MemoryStore) RotateRefreshToken(ctx context.Context, requestID string, 
 
 // CreateDeviceAuthSession stores the device auth session
 func (s *MemoryStore) CreateDeviceAuthSession(_ context.Context, deviceCodeSignature, userCodeSignature string, req fosite.DeviceRequester) error {
-	s.deviceAuthsRequestIDsMutex.Lock()
-	defer s.deviceAuthsRequestIDsMutex.Unlock()
 	s.deviceAuthsMutex.Lock()
 	defer s.deviceAuthsMutex.Unlock()
 
 	s.DeviceAuths[deviceCodeSignature] = req
 	s.DeviceAuths[userCodeSignature] = req
-	s.DeviceCodesRequestIDs[req.GetID()] = DeviceAuthPair{d: deviceCodeSignature, u: userCodeSignature}
 	return nil
 }
 

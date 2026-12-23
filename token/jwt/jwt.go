@@ -9,29 +9,19 @@ package jwt
 
 import (
 	"context"
-	"crypto"
-	"crypto/sha256"
 	"strings"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/lestrrat-go/jwx/v4/jws"
 
-	"github.com/ory/x/errorsx"
-
 	"github.com/pkg/errors"
 )
 
 type Signer interface {
 	Generate(ctx context.Context, claims MapClaims, header Mapper) (string, string, error)
-	Validate(ctx context.Context, token string) (string, error)
-	Hash(ctx context.Context, in []byte) ([]byte, error)
 	Decode(ctx context.Context, token string) (*Token, error)
-	GetSignature(ctx context.Context, token string) (string, error)
-	GetSigningMethodLength(ctx context.Context) int
 }
-
-var SHA256HashSize = crypto.SHA256.Size()
 
 type GetPrivateKeyFunc func(ctx context.Context) (any, error)
 
@@ -92,15 +82,6 @@ func (j *DefaultSigner) Generate(ctx context.Context, claims MapClaims, header M
 	return generateToken(claims, header, alg, key)
 }
 
-// Validate validates a token and returns its signature or an error if the token is not valid.
-func (j *DefaultSigner) Validate(ctx context.Context, token string) (string, error) {
-	verificationKey, err := j.verificationKey(ctx)
-	if err != nil {
-		return "", err
-	}
-	return validateToken(token, verificationKey)
-}
-
 // Decode will decode a JWT token
 func (j *DefaultSigner) Decode(ctx context.Context, token string) (*Token, error) {
 	verificationKey, err := j.verificationKey(ctx)
@@ -157,21 +138,6 @@ func (j *DefaultSigner) verificationKey(ctx context.Context) (*tokenVerifier, er
 	}
 
 	return &tokenVerifier{key: public, alg: alg}, nil
-}
-
-// GetSignature will return the signature of a token
-func (j *DefaultSigner) GetSignature(ctx context.Context, token string) (string, error) {
-	return getTokenSignature(token)
-}
-
-// Hash will return a given hash based on the byte input or an error upon fail
-func (j *DefaultSigner) Hash(ctx context.Context, in []byte) ([]byte, error) {
-	return hashSHA256(in)
-}
-
-// GetSigningMethodLength will return the length of the signing method
-func (j *DefaultSigner) GetSigningMethodLength(ctx context.Context) int {
-	return SHA256HashSize
 }
 
 func generateToken(claims MapClaims, header Mapper, signingMethod jwa.SignatureAlgorithm, privateKey any) (rawToken string, sig string, err error) {
@@ -235,15 +201,6 @@ func decodeToken(token string, verifier *tokenVerifier) (*Token, error) {
 	return ParseWithClaims(token, MapClaims{}, keyFunc)
 }
 
-func validateToken(tokenStr string, verifier *tokenVerifier) (string, error) {
-	_, err := decodeToken(tokenStr, verifier)
-	if err != nil {
-		return "", err
-	}
-
-	return getTokenSignature(tokenStr)
-}
-
 func getTokenSignature(token string) (string, error) {
 	if strings.Count(token, ".") != 2 {
 		return "", errors.New("header, body and signature must all be set")
@@ -251,15 +208,6 @@ func getTokenSignature(token string) (string, error) {
 
 	idx := strings.LastIndexByte(token, '.')
 	return token[idx+1:], nil
-}
-
-func hashSHA256(in []byte) ([]byte, error) {
-	hash := sha256.New()
-	_, err := hash.Write(in)
-	if err != nil {
-		return []byte{}, errorsx.WithStack(err)
-	}
-	return hash.Sum([]byte{}), nil
 }
 
 func assign(a, b map[string]any) map[string]any {

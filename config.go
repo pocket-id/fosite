@@ -135,12 +135,6 @@ type BCryptCostProvider interface {
 	GetBCryptCost(ctx context.Context) int
 }
 
-// AllowedPromptValuesProvider returns the provider for configuring the allowed prompt values.
-type AllowedPromptValuesProvider interface {
-	// GetAllowedPromptValues returns the allowed prompt values.
-	GetAllowedPromptValues(ctx context.Context) int
-}
-
 // AccessTokenIssuerProvider returns the provider for configuring the JWT issuer.
 type AccessTokenIssuerProvider interface {
 	// GetAccessTokenIssuer returns the access token issuer.

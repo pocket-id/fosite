@@ -40,12 +40,6 @@ var (
 		DescriptionField: "The handler is not responsible for this request.",
 		CodeField:        http.StatusBadRequest,
 	}
-	ErrRequestForbidden = &RFC6749Error{
-		ErrorField:       errRequestForbidden,
-		DescriptionField: "The request is not allowed.",
-		HintField:        "You are not allowed to perform this action.",
-		CodeField:        http.StatusForbidden,
-	}
 	ErrInvalidRequest = &RFC6749Error{
 		ErrorField:       errInvalidRequestName,
 		DescriptionField: "The request is missing a required parameter, includes an invalid parameter value, includes a parameter more than once, or is otherwise malformed.",
@@ -236,36 +230,34 @@ var (
 )
 
 const (
-	errInvalidRequestURI           = "invalid_request_uri"
-	errInvalidRequestObject        = "invalid_request_object"
-	errConsentRequired             = "consent_required"
-	errInteractionRequired         = "interaction_required"
-	errLoginRequired               = "login_required"
-	errRequestUnauthorizedName     = "request_unauthorized"
-	errRequestForbidden            = "request_forbidden"
-	errInvalidRequestName          = "invalid_request"
-	errUnauthorizedClientName      = "unauthorized_client"
-	errAccessDeniedName            = "access_denied"
-	errUnsupportedResponseTypeName = "unsupported_response_type"
-	errUnsupportedResponseModeName = "unsupported_response_mode"
-	errInvalidScopeName            = "invalid_scope"
-	errServerErrorName             = "server_error"
-	errInvalidTargetName           = "invalid_target"
-	errTemporarilyUnavailableName  = "temporarily_unavailable"
-	errUnsupportedGrantTypeName    = "unsupported_grant_type"
-	errInvalidGrantName            = "invalid_grant"
-	errInvalidClientName           = "invalid_client"
-	errNotFoundName                = "not_found"
-	errInvalidStateName            = "invalid_state"
-	errMisconfigurationName        = "misconfiguration"
-	errInsufficientEntropyName     = "insufficient_entropy"
-	errInvalidTokenFormatName      = "invalid_token"
-	errTokenSignatureMismatchName  = "token_signature_mismatch"
-	errTokenExpiredName            = "invalid_token" // https://tools.ietf.org/html/rfc6750#section-3.1
-	errScopeNotGrantedName         = "scope_not_granted"
-	errTokenClaimName              = "token_claim"
-	errTokenInactiveName           = "token_inactive"
-	// errAuthorizationCodeInactiveName = "authorization_code_inactive"
+	errInvalidRequestURI            = "invalid_request_uri"
+	errInvalidRequestObject         = "invalid_request_object"
+	errConsentRequired              = "consent_required"
+	errInteractionRequired          = "interaction_required"
+	errLoginRequired                = "login_required"
+	errRequestUnauthorizedName      = "request_unauthorized"
+	errInvalidRequestName           = "invalid_request"
+	errUnauthorizedClientName       = "unauthorized_client"
+	errAccessDeniedName             = "access_denied"
+	errUnsupportedResponseTypeName  = "unsupported_response_type"
+	errUnsupportedResponseModeName  = "unsupported_response_mode"
+	errInvalidScopeName             = "invalid_scope"
+	errServerErrorName              = "server_error"
+	errInvalidTargetName            = "invalid_target"
+	errTemporarilyUnavailableName   = "temporarily_unavailable"
+	errUnsupportedGrantTypeName     = "unsupported_grant_type"
+	errInvalidGrantName             = "invalid_grant"
+	errInvalidClientName            = "invalid_client"
+	errNotFoundName                 = "not_found"
+	errInvalidStateName             = "invalid_state"
+	errMisconfigurationName         = "misconfiguration"
+	errInsufficientEntropyName      = "insufficient_entropy"
+	errInvalidTokenFormatName       = "invalid_token"
+	errTokenSignatureMismatchName   = "token_signature_mismatch"
+	errTokenExpiredName             = "invalid_token" // https://tools.ietf.org/html/rfc6750#section-3.1
+	errScopeNotGrantedName          = "scope_not_granted"
+	errTokenClaimName               = "token_claim"
+	errTokenInactiveName            = "token_inactive"
 	errUnknownErrorName             = "error"
 	errRequestNotSupportedName      = "request_not_supported"
 	errRequestURINotSupportedName   = "request_uri_not_supported"
@@ -301,10 +293,7 @@ type (
 var (
 	_ errorsx.DebugCarrier      = new(RFC6749Error)
 	_ errorsx.ReasonCarrier     = new(RFC6749Error)
-	_ errorsx.RequestIDCarrier  = new(RFC6749Error)
-	_ errorsx.StatusCarrier     = new(RFC6749Error)
 	_ errorsx.StatusCodeCarrier = new(RFC6749Error)
-	// _ errorsx.DetailsCarrier = new(RFC6749Error)
 )
 
 func ErrorToRFC6749Error(err error) *RFC6749Error {
@@ -323,7 +312,7 @@ func ErrorToRFC6749Error(err error) *RFC6749Error {
 
 // StackTrace returns the error's stack trace.
 func (e *RFC6749Error) StackTrace() (trace errors.StackTrace) {
-	if e.cause == e || e.cause == nil {
+	if e.cause == nil {
 		return
 	}
 
@@ -338,10 +327,6 @@ func (e RFC6749Error) Unwrap() error {
 	return e.cause
 }
 
-func (e *RFC6749Error) Wrap(err error) {
-	e.cause = err
-}
-
 func (e RFC6749Error) WithWrap(cause error) *RFC6749Error {
 	e.cause = cause
 	return &e
@@ -350,15 +335,6 @@ func (e RFC6749Error) WithWrap(cause error) *RFC6749Error {
 func (e RFC6749Error) WithLegacyFormat(useLegacyFormat bool) *RFC6749Error {
 	e.useLegacyFormat = useLegacyFormat
 	return &e
-}
-
-func (e *RFC6749Error) WithTrace(err error) *RFC6749Error {
-	if st := stackTracer(nil); !stderr.As(e.cause, &st) {
-		e.Wrap(errorsx.WithStack(err))
-	} else {
-		e.Wrap(err)
-	}
-	return e
 }
 
 func (e RFC6749Error) Is(err error) bool {
@@ -373,16 +349,8 @@ func (e RFC6749Error) Is(err error) bool {
 	return false
 }
 
-func (e *RFC6749Error) Status() string {
-	return http.StatusText(e.CodeField)
-}
-
 func (e RFC6749Error) Error() string {
 	return e.ErrorField
-}
-
-func (e *RFC6749Error) RequestID() string {
-	return ""
 }
 
 func (e *RFC6749Error) Reason() string {
@@ -427,14 +395,6 @@ func (e *RFC6749Error) WithHintIDOrDefaultf(ID string, def string, args ...inter
 	return &err
 }
 
-// WithHintTranslationID accepts the ID of the hint message and should be paired with
-// WithHint and WithHintf to add a default message and vaargs.
-func (e *RFC6749Error) WithHintTranslationID(ID string) *RFC6749Error {
-	err := *e
-	err.hintIDField = ID
-	return &err
-}
-
 func (e *RFC6749Error) Debug() string {
 	return e.DebugField
 }
@@ -459,15 +419,6 @@ func (e *RFC6749Error) WithLocalizer(catalog i18n.MessageCatalog, lang language.
 	err := *e
 	err.catalog = catalog
 	err.lang = lang
-	return &err
-}
-
-// Sanitize strips the debug field
-//
-// Deprecated: Use WithExposeDebug instead.
-func (e *RFC6749Error) Sanitize() *RFC6749Error {
-	err := *e
-	err.DebugField = ""
 	return &err
 }
 

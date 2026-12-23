@@ -1,4 +1,5 @@
 // Copyright © 2025 Ory Corp
+// Modified by contributors to the Pocket ID fork.
 // SPDX-License-Identifier: Apache-2.0
 
 package jwt
@@ -38,9 +39,4 @@ func (h *Headers) Add(key string, value interface{}) {
 // Get will get a value from the extra field based on a given key
 func (h *Headers) Get(key string) interface{} {
 	return h.Extra[key]
-}
-
-// ToMapClaims will return a jwt-go MapClaims representation
-func (h Headers) ToMapClaims() MapClaims {
-	return h.ToMap()
 }

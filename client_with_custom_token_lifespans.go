@@ -45,10 +45,6 @@ func (c *DefaultClientWithCustomTokenLifespans) GetTokenLifespans() *ClientLifes
 	return c.TokenLifespans
 }
 
-func (c *DefaultClientWithCustomTokenLifespans) SetTokenLifespans(lifespans *ClientLifespanConfig) {
-	c.TokenLifespans = lifespans
-}
-
 // GetEffectiveLifespan either maps GrantType x TokenType to the client's configured lifespan, or returns the fallback value.
 func (c *DefaultClientWithCustomTokenLifespans) GetEffectiveLifespan(gt GrantType, tt TokenType, fallback time.Duration) time.Duration {
 	if c.TokenLifespans == nil {

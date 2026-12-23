@@ -59,20 +59,6 @@ func (mr *MockAccessTokenStorageMockRecorder) CreateAccessTokenSession(ctx, sign
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateAccessTokenSession", reflect.TypeOf((*MockAccessTokenStorage)(nil).CreateAccessTokenSession), ctx, signature, request)
 }
 
-// DeleteAccessTokenSession mocks base method.
-func (m *MockAccessTokenStorage) DeleteAccessTokenSession(ctx context.Context, signature string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteAccessTokenSession", ctx, signature)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// DeleteAccessTokenSession indicates an expected call of DeleteAccessTokenSession.
-func (mr *MockAccessTokenStorageMockRecorder) DeleteAccessTokenSession(ctx, signature any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteAccessTokenSession", reflect.TypeOf((*MockAccessTokenStorage)(nil).DeleteAccessTokenSession), ctx, signature)
-}
-
 // GetAccessTokenSession mocks base method.
 func (m *MockAccessTokenStorage) GetAccessTokenSession(ctx context.Context, signature string, session fosite.Session) (fosite.Requester, error) {
 	m.ctrl.T.Helper()

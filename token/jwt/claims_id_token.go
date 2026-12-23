@@ -107,19 +107,6 @@ func (c *IDTokenClaims) ToMap() map[string]interface{} {
 
 }
 
-// Add will add a key-value pair to the extra field
-func (c *IDTokenClaims) Add(key string, value interface{}) {
-	if c.Extra == nil {
-		c.Extra = make(map[string]interface{})
-	}
-	c.Extra[key] = value
-}
-
-// Get will get a value from the extra field based on a given key
-func (c *IDTokenClaims) Get(key string) interface{} {
-	return c.ToMap()[key]
-}
-
 // ToMapClaims will return a jwt-go MapClaims representation
 func (c IDTokenClaims) ToMapClaims() MapClaims {
 	return c.ToMap()

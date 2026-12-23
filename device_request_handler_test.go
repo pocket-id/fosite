@@ -44,7 +44,6 @@ func TestNewDeviceRequestWithPublicClient(t *testing.T) {
 		method        string
 		expectedError error
 		mock          func()
-		expect        DeviceRequester
 		description   string
 	}{{
 		description:   "invalid method",
@@ -166,7 +165,6 @@ func TestNewDeviceRequestWithClientAuthn(t *testing.T) {
 		method        string
 		expectedError error
 		mock          func()
-		expect        DeviceRequester
 		description   string
 	}{
 		{

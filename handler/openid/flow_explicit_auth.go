@@ -41,10 +41,6 @@ func (c *ExplicitHandler) HandleAuthorizeEndpointRequest(ctx context.Context, ar
 		return nil
 	}
 
-	//if !ar.GetClient().GetResponseTypes().Has("id_token", "code") {
-	//	return errorsx.WithStack(fosite.ErrInvalidRequest.WithDebug("The client is not allowed to use response type id_token and code"))
-	//}
-
 	if len(resp.GetCode()) == 0 {
 		return errorsx.WithStack(fosite.ErrMisconfiguration.WithDebug("The authorization code has not been issued yet, indicating a broken code configuration."))
 	}
