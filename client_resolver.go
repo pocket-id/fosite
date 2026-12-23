@@ -150,6 +150,9 @@ type CIMDResolver struct {
 	jwksFetcher JWKSFetcherStrategy
 }
 
+// cimdMaxClientIDLength is far above any real client ID and bounds the memory that each remembered failure can take
+const cimdMaxClientIDLength = 2048
+
 // cimdMaxRememberedFailures bounds the memory that failed discoveries of made-up client IDs can take
 const cimdMaxRememberedFailures = 1024
 
@@ -189,7 +192,7 @@ func (r *CIMDResolver) ResolveClient(ctx context.Context, clientID string, next 
 	if err == nil {
 		return client, nil
 	}
-	if !errors.Is(err, ErrNotFound) || !LooksLikeCIMDURL(clientID) {
+	if !errors.Is(err, ErrNotFound) || len(clientID) > cimdMaxClientIDLength || !LooksLikeCIMDURL(clientID) {
 		return nil, err
 	}
 

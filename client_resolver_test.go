@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -240,6 +241,18 @@ func TestCIMDResolver(t *testing.T) {
 		assert.Zero(t, fetcher.calls)
 	})
 
+}
+
+func TestCIMDResolver_IgnoresOversizedClientIDs(t *testing.T) {
+	fetcher := &stubCIMDFetcher{err: errors.New("no document")}
+	resolver := &CIMDResolver{Fetcher: fetcher, RetryAfterFailure: time.Minute}
+
+	_, err := resolver.ResolveClient(t.Context(), "https://app.example.com/"+strings.Repeat("a", cimdMaxClientIDLength), func(context.Context, string) (Client, error) {
+		return nil, ErrNotFound
+	})
+	require.ErrorIs(t, err, ErrNotFound)
+	assert.Zero(t, fetcher.calls)
+	assert.Empty(t, resolver.failures)
 }
 
 func TestCIMDResolver_RefreshClientRequiresAssociation(t *testing.T) {
