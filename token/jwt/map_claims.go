@@ -86,7 +86,7 @@ func (m MapClaims) VerifyNotBefore(cmp int64, req bool) bool {
 func (m MapClaims) toInt64(claim string) (int64, bool) {
 	switch t := m[claim].(type) {
 	case float64:
-		return int64(t), true
+		return saturatingInt64(t), true
 	case int64:
 		return t, true
 	case json.Number:
@@ -99,9 +99,21 @@ func (m MapClaims) toInt64(claim string) (int64, bool) {
 			return 0, false
 		}
 
-		return int64(vf), true
+		return saturatingInt64(vf), true
 	}
 	return 0, false
+}
+
+// saturatingInt64 limits a float to the range of an int64, because converting one outside of it gives a different result on each CPU architecture
+func saturatingInt64(f float64) int64 {
+	switch {
+	case f >= math.MaxInt64:
+		return math.MaxInt64
+	case f <= math.MinInt64:
+		return math.MinInt64
+	default:
+		return int64(f)
+	}
 }
 
 // Validates time based claims "exp, iat, nbf".

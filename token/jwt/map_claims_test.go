@@ -1,9 +1,14 @@
 // Copyright © 2025 Ory Corp
+// Modified by contributors to the Pocket ID fork.
 // SPDX-License-Identifier: Apache-2.0
 
 package jwt
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 // Test taken from taken from [here](https://raw.githubusercontent.com/form3tech-oss/jwt-go/master/map_claims_test.go).
 func Test_mapClaims_list_aud(t *testing.T) {
@@ -95,4 +100,10 @@ func Test_mapClaims_string_aud_no_claim_not_required(t *testing.T) {
 	if want != got {
 		t.Fatalf("Failed to verify claims, wanted: %v got %v", want, got)
 	}
+}
+
+func TestMapClaimsTimesOutOfRange(t *testing.T) {
+	assert.NoError(t, MapClaims{"exp": 1e30}.Valid())
+	assert.Error(t, MapClaims{"nbf": 1e30}.Valid())
+	assert.Error(t, MapClaims{"iat": 1e30}.Valid())
 }
