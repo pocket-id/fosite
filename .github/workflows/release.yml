@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (auto uses conventional commits)
+        type: choice
+        default: auto
+        options:
+          - auto
+          - major
+          - minor
+          - patch
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    name: Publish release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Require the main branch
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Releases must be triggered from main."
+            exit 1
+          fi
+
+      - name: Checkout release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup git-cliff
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: git-cliff@2.14.2
+
+      - name: Calculate next version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          tag=$(git cliff --bumped-version --unreleased --offline --bump "$BUMP")
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "No commits requiring a version bump; no release created." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Go can't install a v2 or later release unless the module path ends with its major version
+          major=${tag%%.*}
+          if [[ "$major" != v1 ]] && ! grep -q "^module .*/$major$" go.mod; then
+            echo "::error::$tag needs a module path ending in /$major. Rename the module, or choose a minor or patch bump."
+            exit 1
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        if: steps.version.outputs.tag != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git cliff --unreleased --tag "$RELEASE_TAG" --output "$RUNNER_TEMP/release-notes.md"
+          url=$(gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md")
+          echo "Published [$RELEASE_TAG]($url)." >> "$GITHUB_STEP_SUMMARY"
