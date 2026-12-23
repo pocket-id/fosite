@@ -11,8 +11,8 @@ import (
 	"regexp"
 
 	"github.com/ory/x/errorsx"
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/oauth2"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
 
 	"github.com/pkg/errors"
 )

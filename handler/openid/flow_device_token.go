@@ -10,7 +10,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/ory/x/errorsx"
-	"github.com/pocket-id/fosite"
+	"github.com/pocket-id/fosite/v2"
 )
 
 func (c *OpenIDConnectDeviceHandler) HandleTokenEndpointRequest(ctx context.Context, requester fosite.AccessRequester) error {

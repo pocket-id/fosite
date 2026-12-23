@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/require"
 	gomock "go.uber.org/mock/gomock"
 
-	. "github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/internal"
-	"github.com/pocket-id/fosite/storage"
+	. "github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/internal"
+	"github.com/pocket-id/fosite/v2/storage"
 )
 
 // Should pass

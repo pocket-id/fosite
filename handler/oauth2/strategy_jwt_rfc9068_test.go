@@ -13,9 +13,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/internal/gen"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/internal/gen"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 func TestRFC9068JWTStrategyGeneratesCompliantAccessToken(t *testing.T) {

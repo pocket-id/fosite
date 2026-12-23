@@ -21,8 +21,8 @@ import (
 
 	"github.com/ory/x/errorsx"
 	"github.com/ory/x/otelx"
-	"github.com/pocket-id/fosite/i18n"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2/i18n"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 func wrapSigningKeyFailure(outer *RFC6749Error, inner error) *RFC6749Error {

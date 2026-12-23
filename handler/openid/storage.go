@@ -7,7 +7,7 @@ package openid
 import (
 	"context"
 
-	"github.com/pocket-id/fosite"
+	"github.com/pocket-id/fosite/v2"
 )
 
 var ErrNoSessionFound = fosite.ErrNotFound

@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/ory/x/errorsx"
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/token/hmac"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/token/hmac"
 )
 
 const (

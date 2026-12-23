@@ -5,10 +5,10 @@
 package compose
 
 import (
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/openid"
-	"github.com/pocket-id/fosite/handler/rfc8628"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/openid"
+	"github.com/pocket-id/fosite/v2/handler/rfc8628"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 // OpenIDConnectExplicitFactory creates an OpenID Connect explicit ("authorize code flow") grant handler.

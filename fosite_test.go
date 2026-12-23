@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	. "github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/oauth2"
-	"github.com/pocket-id/fosite/handler/par"
-	"github.com/pocket-id/fosite/handler/rfc8628"
+	. "github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/handler/par"
+	"github.com/pocket-id/fosite/v2/handler/rfc8628"
 )
 
 func TestAuthorizeEndpointHandlers(t *testing.T) {

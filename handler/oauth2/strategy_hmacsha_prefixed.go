@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"strings"
 
-	enigma "github.com/pocket-id/fosite/token/hmac"
+	enigma "github.com/pocket-id/fosite/v2/token/hmac"
 
-	"github.com/pocket-id/fosite"
+	"github.com/pocket-id/fosite/v2"
 )
 
 var (

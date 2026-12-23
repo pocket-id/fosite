@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 	goauth "golang.org/x/oauth2"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/compose"
-	"github.com/pocket-id/fosite/handler/oauth2"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/compose"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
 )
 
 func TestAuthorizeCodeFlowWithPublicClient(t *testing.T) {

@@ -5,9 +5,9 @@
 package compose
 
 import (
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/oauth2"
-	"github.com/pocket-id/fosite/handler/rfc7523"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/handler/rfc7523"
 )
 
 // RFC7523AssertionGrantFactory creates an OAuth2 Authorize JWT Grant (using JWTs as Authorization Grants) handler

@@ -28,11 +28,11 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/rfc7523"
-	"github.com/pocket-id/fosite/internal"
-	"github.com/pocket-id/fosite/internal/gen"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/rfc7523"
+	"github.com/pocket-id/fosite/v2/internal"
+	"github.com/pocket-id/fosite/v2/internal/gen"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 // claims holds the registered claims of a test assertion

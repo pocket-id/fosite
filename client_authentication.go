@@ -23,7 +23,7 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/pkg/errors"
 
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 // ClientAuthenticationStrategy provides a method signature for authenticating a client request

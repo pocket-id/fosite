@@ -7,7 +7,7 @@ package pkce
 import (
 	"context"
 
-	"github.com/pocket-id/fosite"
+	"github.com/pocket-id/fosite/v2"
 )
 
 func CallValidate(ctx context.Context, challenge, method string, client fosite.Client, handler *Handler) error {

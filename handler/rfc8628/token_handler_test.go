@@ -14,16 +14,16 @@ import (
 
 	"go.uber.org/mock/gomock"
 
-	"github.com/pocket-id/fosite/handler/oauth2"
-	"github.com/pocket-id/fosite/handler/rfc8628"
-	"github.com/pocket-id/fosite/internal"
-	"github.com/pocket-id/fosite/token/hmac"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/handler/rfc8628"
+	"github.com/pocket-id/fosite/v2/internal"
+	"github.com/pocket-id/fosite/v2/token/hmac"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/storage"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/storage"
 )
 
 var hmacshaStrategyOAuth = oauth2.NewHMACSHAStrategy(

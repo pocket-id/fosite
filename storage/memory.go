@@ -12,13 +12,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/lestrrat-go/jwx/v4/jwk"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/oauth2"
-	"github.com/pocket-id/fosite/handler/openid"
-	"github.com/pocket-id/fosite/handler/pkce"
-	"github.com/pocket-id/fosite/handler/rfc7523"
-	"github.com/pocket-id/fosite/handler/rfc8628"
-	"github.com/pocket-id/fosite/internal"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/handler/openid"
+	"github.com/pocket-id/fosite/v2/handler/pkce"
+	"github.com/pocket-id/fosite/v2/handler/rfc7523"
+	"github.com/pocket-id/fosite/v2/handler/rfc8628"
+	"github.com/pocket-id/fosite/v2/internal"
 )
 
 type MemoryUserRelation struct {

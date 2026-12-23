@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	gomock "go.uber.org/mock/gomock"
 
-	"github.com/pocket-id/fosite"
-	. "github.com/pocket-id/fosite"
-	. "github.com/pocket-id/fosite/internal"
+	"github.com/pocket-id/fosite/v2"
+	. "github.com/pocket-id/fosite/v2"
+	. "github.com/pocket-id/fosite/v2/internal"
 )
 
 func TestNewAuthorizeResponse(t *testing.T) {

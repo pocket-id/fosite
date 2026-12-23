@@ -5,8 +5,8 @@
 package compose
 
 import (
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/verifiable"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/verifiable"
 )
 
 // OIDCUserinfoVerifiableCredentialFactory creates a verifiable credentials

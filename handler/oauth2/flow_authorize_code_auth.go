@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/ory/x/errorsx"
-	"github.com/pocket-id/fosite"
+	"github.com/pocket-id/fosite/v2"
 )
 
 var (

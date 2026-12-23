@@ -15,7 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/pocket-id/fosite/internal/gen"
+	"github.com/pocket-id/fosite/v2/internal/gen"
 	"github.com/stretchr/testify/require"
 )
 

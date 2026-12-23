@@ -13,9 +13,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/oauth2"
-	"github.com/pocket-id/fosite/token/hmac"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/token/hmac"
 )
 
 var hmacshaStrategy = oauth2.NewHMACSHAStrategy(

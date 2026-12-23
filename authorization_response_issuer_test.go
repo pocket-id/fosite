@@ -13,7 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	. "github.com/pocket-id/fosite"
+	. "github.com/pocket-id/fosite/v2"
 )
 
 const authorizationResponseIssuer = "https://issuer.example.com/"

@@ -7,8 +7,8 @@ package openid
 import (
 	"context"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/rfc8628"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/rfc8628"
 )
 
 // OpenIDConnectDeviceHandler a response handler for the Device Authorization Grant with OpenID Connect identity layer

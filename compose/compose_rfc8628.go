@@ -7,9 +7,9 @@
 package compose
 
 import (
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/oauth2"
-	"github.com/pocket-id/fosite/handler/rfc8628"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/handler/rfc8628"
 )
 
 // RFC8628DeviceFactory creates an OAuth2 device code grant ("Device Authorization Grant") handler and registers

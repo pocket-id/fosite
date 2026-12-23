@@ -5,8 +5,8 @@
 package compose
 
 import (
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/par"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/par"
 )
 
 // PushedAuthorizeHandlerFactory creates the basic PAR handler

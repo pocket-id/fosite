@@ -25,7 +25,7 @@ import (
 
 	"github.com/hashicorp/go-retryablehttp"
 
-	"github.com/pocket-id/fosite/internal/gen"
+	"github.com/pocket-id/fosite/v2/internal/gen"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwk"
@@ -33,10 +33,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 
-	. "github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/storage"
+	. "github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/storage"
 )
 
 func mustGenerateRSAAssertion(t *testing.T, claims jwt.MapClaims, key *rsa.PrivateKey, kid string) string {

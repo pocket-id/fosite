@@ -12,7 +12,7 @@ import (
 
 	"github.com/ory/x/errorsx"
 	"github.com/ory/x/otelx"
-	"github.com/pocket-id/fosite/i18n"
+	"github.com/pocket-id/fosite/v2/i18n"
 
 	"github.com/pkg/errors"
 )

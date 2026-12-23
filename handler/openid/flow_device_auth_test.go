@@ -12,15 +12,15 @@ import (
 
 	gomock "go.uber.org/mock/gomock"
 
-	"github.com/pocket-id/fosite/internal"
+	"github.com/pocket-id/fosite/v2/internal"
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/openid"
-	"github.com/pocket-id/fosite/handler/rfc8628"
-	"github.com/pocket-id/fosite/token/hmac"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/openid"
+	"github.com/pocket-id/fosite/v2/handler/rfc8628"
+	"github.com/pocket-id/fosite/v2/token/hmac"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 func TestDeviceAuth_HandleDeviceEndpointRequest(t *testing.T) {

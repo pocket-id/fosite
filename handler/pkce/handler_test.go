@@ -15,11 +15,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/compose"
-	"github.com/pocket-id/fosite/handler/oauth2"
-	"github.com/pocket-id/fosite/handler/pkce"
-	"github.com/pocket-id/fosite/storage"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/compose"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/handler/pkce"
+	"github.com/pocket-id/fosite/v2/storage"
 )
 
 type mockCodeStrategy struct {

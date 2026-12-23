@@ -7,7 +7,7 @@ package rfc8628
 import (
 	"context"
 
-	"github.com/pocket-id/fosite"
+	"github.com/pocket-id/fosite/v2"
 )
 
 // DeviceRateLimitStrategy handles the rate limiting strategy

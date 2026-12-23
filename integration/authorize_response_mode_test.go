@@ -12,21 +12,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pocket-id/fosite/internal/gen"
+	"github.com/pocket-id/fosite/v2/internal/gen"
 
 	"github.com/stretchr/testify/assert"
 
 	"github.com/pkg/errors"
 
-	"github.com/pocket-id/fosite/handler/openid"
-	"github.com/pocket-id/fosite/internal"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2/handler/openid"
+	"github.com/pocket-id/fosite/v2/internal"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 
 	"github.com/stretchr/testify/require"
 	goauth "golang.org/x/oauth2"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/compose"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/compose"
 )
 
 func TestAuthorizeResponseModes(t *testing.T) {

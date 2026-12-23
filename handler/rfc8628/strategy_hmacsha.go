@@ -13,8 +13,8 @@ import (
 
 	"github.com/ory/x/randx"
 
-	"github.com/pocket-id/fosite"
-	enigma "github.com/pocket-id/fosite/token/hmac"
+	"github.com/pocket-id/fosite/v2"
+	enigma "github.com/pocket-id/fosite/v2/token/hmac"
 )
 
 var (

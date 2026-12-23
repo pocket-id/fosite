@@ -16,9 +16,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/compose"
-	"github.com/pocket-id/fosite/storage"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/compose"
+	"github.com/pocket-id/fosite/v2/storage"
 )
 
 // The PKCE handler consumes the PKCE session when the token response is populated, which has to happen after the

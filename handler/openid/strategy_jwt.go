@@ -14,8 +14,8 @@ import (
 	"github.com/mohae/deepcopy"
 
 	"github.com/ory/go-convenience/stringslice"
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 const defaultExpiryTime = time.Hour

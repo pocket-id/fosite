@@ -8,8 +8,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 type StatelessJWTValidator struct {

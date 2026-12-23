@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	. "github.com/pocket-id/fosite"
+	. "github.com/pocket-id/fosite/v2"
 )
 
 func TestAccessResponse(t *testing.T) {

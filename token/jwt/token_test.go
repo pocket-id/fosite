@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pocket-id/fosite/internal/gen"
+	"github.com/pocket-id/fosite/v2/internal/gen"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jws"

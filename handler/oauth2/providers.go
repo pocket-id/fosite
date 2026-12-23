@@ -4,7 +4,7 @@
 
 package oauth2
 
-import "github.com/pocket-id/fosite"
+import "github.com/pocket-id/fosite/v2"
 
 type LifespanConfigProvider interface {
 	fosite.AccessTokenLifespanProvider

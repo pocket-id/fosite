@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/compose"
-	"github.com/pocket-id/fosite/integration/clients"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/compose"
+	"github.com/pocket-id/fosite/v2/integration/clients"
 )
 
 type authorizeJWTBearerRequiredJtiSuite struct {

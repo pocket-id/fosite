@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/compose"
-	hst "github.com/pocket-id/fosite/handler/oauth2"
-	"github.com/pocket-id/fosite/internal"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/compose"
+	hst "github.com/pocket-id/fosite/v2/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/internal"
 )
 
 func TestResourceOwnerPasswordCredentialsFlow(t *testing.T) {

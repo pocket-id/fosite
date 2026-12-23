@@ -12,8 +12,8 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/ory/x/errorsx"
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 // DefaultJWTStrategy is a JWT RS256 strategy.

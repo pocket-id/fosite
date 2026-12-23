@@ -30,7 +30,7 @@ change between releases.
 ## Usage
 
 ```sh
-go get github.com/pocket-id/fosite
+go get github.com/pocket-id/fosite/v2
 ```
 
 See the [releases](https://github.com/pocket-id/fosite/releases) for the

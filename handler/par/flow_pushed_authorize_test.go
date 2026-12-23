@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pocket-id/fosite/storage"
+	"github.com/pocket-id/fosite/v2/storage"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/handler/par"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/handler/par"
 )
 
 func parseURL(uu string) *url.URL {

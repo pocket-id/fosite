@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/text/language"
 
-	"github.com/pocket-id/fosite/i18n"
+	"github.com/pocket-id/fosite/v2/i18n"
 )
 
 func TestErrorTranslation(t *testing.T) {

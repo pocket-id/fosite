@@ -7,7 +7,7 @@ package oauth2
 import (
 	"context"
 
-	"github.com/pocket-id/fosite"
+	"github.com/pocket-id/fosite/v2"
 )
 
 // AuthorizeCodeStorage handles storage requests related to authorization codes.

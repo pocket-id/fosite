@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/pocket-id/fosite/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
 )
 
 func TestAccessTokenExpiresAtStaysWithinLifespan(t *testing.T) {

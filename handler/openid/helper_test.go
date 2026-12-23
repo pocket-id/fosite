@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pocket-id/fosite/handler/openid"
-	"github.com/pocket-id/fosite/internal/gen"
+	"github.com/pocket-id/fosite/v2/handler/openid"
+	"github.com/pocket-id/fosite/v2/internal/gen"
 
 	"github.com/stretchr/testify/assert"
 	gomock "go.uber.org/mock/gomock"
 
-	"github.com/pocket-id/fosite"
-	"github.com/pocket-id/fosite/internal"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2"
+	"github.com/pocket-id/fosite/v2/internal"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 type mockOpenIDConnectTokenStrategyProvider struct {

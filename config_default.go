@@ -16,9 +16,9 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 
 	"github.com/ory/x/randx"
-	"github.com/pocket-id/fosite/token/jwt"
+	"github.com/pocket-id/fosite/v2/token/jwt"
 
-	"github.com/pocket-id/fosite/i18n"
+	"github.com/pocket-id/fosite/v2/i18n"
 )
 
 const (

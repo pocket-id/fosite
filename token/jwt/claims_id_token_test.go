@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	. "github.com/pocket-id/fosite/token/jwt"
+	. "github.com/pocket-id/fosite/v2/token/jwt"
 )
 
 func TestIDTokenAssert(t *testing.T) {

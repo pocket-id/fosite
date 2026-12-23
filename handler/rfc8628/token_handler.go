@@ -12,9 +12,9 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/ory/x/errorsx"
-	"github.com/pocket-id/fosite/handler/oauth2"
+	"github.com/pocket-id/fosite/v2/handler/oauth2"
 
-	"github.com/pocket-id/fosite"
+	"github.com/pocket-id/fosite/v2"
 )
 
 var _ fosite.TokenEndpointHandler = (*DeviceCodeTokenEndpointHandler)(nil)
