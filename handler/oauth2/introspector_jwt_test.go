@@ -112,6 +112,7 @@ func TestIntrospectJWT(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, "peter", areq.Session.GetSubject())
+				assert.Equal(t, fosite.Arguments{"group0"}, areq.GetGrantedAudience())
 			}
 		})
 	}
