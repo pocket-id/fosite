@@ -56,6 +56,11 @@ func (f *Fosite) NewPushedAuthorizeRequest(ctx context.Context, r *http.Request)
 	}
 	request.Client = client
 
+	// The request is stored with its form, so remove the credentials to keep the storage free of secrets that work
+	r.Form.Del("client_secret")
+	r.Form.Del("client_assertion")
+	r.Form.Del("client_assertion_type")
+
 	// Reject the request if the "request_uri" authorization request
 	// parameter is provided.
 	if r.Form.Get("request_uri") != "" {

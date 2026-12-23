@@ -7,6 +7,7 @@ package fosite_test
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"runtime/debug"
 	"strings"
@@ -851,4 +852,33 @@ func TestNewPushedAuthorizeRequestRefusesAnotherClient(t *testing.T) {
 
 	require.NoError(t, push("confidential", "foobar"))
 	require.ErrorIs(t, push("public", ""), ErrInvalidClient)
+}
+
+func TestNewPushedAuthorizeRequestDropsTheClientCredentials(t *testing.T) {
+	store := storage.NewMemoryStore()
+	store.Clients["confidential"] = &DefaultClient{
+		ID:            "confidential",
+		Secret:        []byte("$2a$10$IxMdI6d.LIRZPpSfEwNoeu4rY3FhDREsxFJXikcgdRRAStxUlsuEO"), // = "foobar"
+		RedirectURIs:  []string{"https://foo.bar/cb"},
+		ResponseTypes: []string{"code"},
+	}
+	fosite := &Fosite{Store: store, Config: &Config{}}
+
+	form := url.Values{
+		"client_id":     {"confidential"},
+		"client_secret": {"foobar"},
+		// These are not needed to authenticate, but must not be stored either
+		"client_assertion": {"assertion"},
+		"redirect_uri":     {"https://foo.bar/cb"},
+		"response_type":    {"code"},
+		"state":            {"strong-state"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/par", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request, err := fosite.NewPushedAuthorizeRequest(NewContext(), req)
+	require.NoError(t, err)
+
+	assert.Equal(t, "strong-state", request.GetRequestForm().Get("state"))
+	assert.NotContains(t, request.GetRequestForm(), "client_secret")
+	assert.NotContains(t, request.GetRequestForm(), "client_assertion")
 }
