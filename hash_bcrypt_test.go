@@ -102,3 +102,18 @@ func TestDefaultWorkFactor(t *testing.T) {
 		t.Errorf("got cost factor %d", cost)
 	}
 }
+
+func TestCompareLimitsConcurrentComparisons(t *testing.T) {
+	for range cap(bcryptSlots) {
+		bcryptSlots <- struct{}{}
+	}
+	defer func() {
+		for range cap(bcryptSlots) {
+			<-bcryptSlots
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	assert.ErrorIs(t, (&BCrypt{}).Compare(ctx, nil, nil), context.Canceled)
+}

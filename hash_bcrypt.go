@@ -5,6 +5,7 @@ package fosite
 
 import (
 	"context"
+	"runtime"
 
 	"github.com/ory/x/errorsx"
 
@@ -12,6 +13,9 @@ import (
 )
 
 const DefaultBCryptWorkFactor = 12
+
+// bcryptSlots limits the concurrent comparisons, because each takes a noticeable part of a second of CPU time and anyone can start one by naming a client
+var bcryptSlots = make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2))
 
 // BCrypt implements the Hasher interface by using BCrypt.
 type BCrypt struct {
@@ -33,6 +37,13 @@ func (b *BCrypt) Hash(ctx context.Context, data []byte) ([]byte, error) {
 }
 
 func (b *BCrypt) Compare(ctx context.Context, hash, data []byte) error {
+	select {
+	case bcryptSlots <- struct{}{}:
+	case <-ctx.Done():
+		return errorsx.WithStack(ctx.Err())
+	}
+	defer func() { <-bcryptSlots }()
+
 	if err := bcrypt.CompareHashAndPassword(hash, data); err != nil {
 		return errorsx.WithStack(err)
 	}
