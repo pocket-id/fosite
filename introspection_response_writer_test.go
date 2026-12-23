@@ -119,7 +119,7 @@ func TestWriteIntrospectionResponseBody(t *testing.T) {
 				sess := &DefaultSession{}
 				sess.GetExtraClaims()["extra"] = "foobar"
 				// We try to set these, but they should be ignored.
-				for _, field := range []string{"exp", "client_id", "scope", "iat", "sub", "aud", "username"} {
+				for _, field := range []string{"exp", "client_id", "scope", "iat", "sub", "aud", "username", "token_type", "token_use"} {
 					sess.GetExtraClaims()[field] = "invalid"
 				}
 				sess.SetExpiresAt(ires.TokenUse, time.Time{})
@@ -170,4 +170,34 @@ func TestWriteIntrospectionResponseBody(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWriteIntrospectionResponseTellsRefreshTokensApart(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	sess := &DefaultSession{}
+	sess.SetExpiresAt(AccessToken, now.Add(time.Hour))
+	sess.SetExpiresAt(RefreshToken, now.Add(24*time.Hour))
+
+	write := func(use TokenUse, accessTokenType string) map[string]any {
+		rw := httptest.NewRecorder()
+		new(Fosite).WriteIntrospectionResponse(t.Context(), rw, &IntrospectionResponse{
+			Active:          true,
+			AccessRequester: NewAccessRequest(sess),
+			TokenUse:        use,
+			AccessTokenType: accessTokenType,
+		})
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(rw.Body).Decode(&body))
+		return body
+	}
+
+	access := write(AccessToken, BearerAccessToken)
+	assert.Equal(t, "access_token", access["token_use"])
+	assert.Equal(t, "bearer", access["token_type"])
+	assert.EqualValues(t, now.Add(time.Hour).Unix(), access["exp"])
+
+	refresh := write(RefreshToken, "")
+	assert.Equal(t, "refresh_token", refresh["token_use"])
+	assert.NotContains(t, refresh, "token_type")
+	assert.EqualValues(t, now.Add(24*time.Hour).Unix(), refresh["exp"])
 }

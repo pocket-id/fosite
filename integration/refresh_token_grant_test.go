@@ -35,6 +35,8 @@ type introspectionResponse struct {
 	IssuedAt  int64    `json:"iat,omitempty"`
 	Subject   string   `json:"sub,omitempty"`
 	Username  string   `json:"username,omitempty"`
+	TokenType string   `json:"token_type,omitempty"`
+	TokenUse  string   `json:"token_use,omitempty"`
 }
 
 func TestRefreshTokenFlow(t *testing.T) {

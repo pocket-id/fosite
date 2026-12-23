@@ -200,7 +200,7 @@ func (f *Fosite) WriteIntrospectionResponse(ctx context.Context, rw http.Respons
 		for name, value := range extraClaims {
 			switch name {
 			// We do not allow these to be set through extra claims.
-			case "exp", "client_id", "scope", "iat", "sub", "aud", "username":
+			case "exp", "client_id", "scope", "iat", "sub", "aud", "username", "token_type", "token_use":
 				continue
 			default:
 				response[name] = value
@@ -208,8 +208,19 @@ func (f *Fosite) WriteIntrospectionResponse(ctx context.Context, rw http.Respons
 		}
 	}
 
-	if !r.GetAccessRequester().GetSession().GetExpiresAt(AccessToken).IsZero() {
-		response["exp"] = r.GetAccessRequester().GetSession().GetExpiresAt(AccessToken).Unix()
+	// Name the kind of token, so a resource server can refuse a refresh token that is used as an access token
+	tokenUse := r.GetTokenUse()
+	if tokenUse != "" {
+		response["token_use"] = tokenUse
+	} else {
+		tokenUse = AccessToken
+	}
+	if tokenType := r.GetAccessTokenType(); tokenType != "" {
+		response["token_type"] = tokenType
+	}
+
+	if expiresAt := r.GetAccessRequester().GetSession().GetExpiresAt(tokenUse); !expiresAt.IsZero() {
+		response["exp"] = expiresAt.Unix()
 	}
 	if r.GetAccessRequester().GetClient().GetID() != "" {
 		response["client_id"] = r.GetAccessRequester().GetClient().GetID()
