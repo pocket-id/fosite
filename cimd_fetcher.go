@@ -26,7 +26,7 @@ const (
 	DefaultCIMDFetchTimeout         = 15 * time.Second
 	DefaultCIMDMaxCacheTTL          = 24 * time.Hour
 	DefaultCIMDCacheTTL             = 1 * time.Hour
-	DefaultCIMDReferencedURLMaxSize = 1 * 1024 * 1024
+	DefaultCIMDReferencedURLMaxSize = 64 * 1024 // The parsed key sets stay in memory and take many times that size
 
 	DefaultCIMDMaxConcurrentDiscoveries = 100
 )

@@ -387,7 +387,7 @@ func TestCIMDClient_RejectsOversizedJWKS(t *testing.T) {
 	require.NoError(t, err)
 	fetcher := NewDefaultCIMDFetcher(
 		WithCIMDTransport(&cimdMockRoundTripper{responses: map[string]*http.Response{
-			jwksURI: cimdMockResponse(http.StatusOK, `{"keys":[],"padding":"`+strings.Repeat("a", DefaultCIMDReferencedURLMaxSize)+`"}`),
+			jwksURI: cimdMockResponse(http.StatusOK, `{"keys":[],"padding":"`+strings.Repeat("a", 100<<10)+`"}`),
 		}}),
 		WithCIMDAllowPrivateIPs(true),
 	)
