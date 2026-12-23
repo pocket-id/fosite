@@ -571,3 +571,20 @@ CKuHRG+AP579dncdUnOMvfXOtkdM4vk0+hWASBQzM9xzVcztCa+koAugjVaLS9A+
 9uQoqEeVNTckxx0S2bYevRy7hGQmUJTyQm3j1zEUR5jpdbL83Fbq
 -----END RSA PRIVATE KEY-----`)
 )
+
+func TestParseWithClaimsRefusesAnOversizedTokenBeforeDecodingIt(t *testing.T) {
+	keyFunc := func(*Token) (any, error) { return UnsafeAllowNoneSignatureType, nil }
+	parse := func(padding int) error {
+		token := NewWithClaims(SigningMethodNone, MapClaims{"pad": strings.Repeat("a", padding)})
+		raw, err := token.SignedString(UnsafeAllowNoneSignatureType)
+		require.NoError(t, err)
+		_, err = Parse(raw, keyFunc)
+		return err
+	}
+
+	require.NoError(t, parse(MaxTokenLength/2))
+
+	var validationErr *ValidationError
+	require.ErrorAs(t, parse(MaxTokenLength), &validationErr)
+	assert.Equal(t, ValidationErrorMalformed, validationErr.Errors)
+}

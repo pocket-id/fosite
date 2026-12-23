@@ -228,10 +228,18 @@ func Parse(tokenString string, keyFunc Keyfunc) (*Token, error) {
 	return ParseWithClaims(tokenString, MapClaims{}, keyFunc)
 }
 
+// MaxTokenLength bounds a token from a client, with room for a certificate chain in its header and as much again for its claims
+// The header and the claims are decoded before the signature is verified, which takes up to 90 times their size in memory
+const MaxTokenLength = 128 << 10
+
 // Parse, validate, and return a token.
 // keyFunc will receive the parsed token and should return the key for validating.
 // If everything is kosher, err will be nil
 func ParseWithClaims(rawToken string, claims MapClaims, keyFunc Keyfunc) (*Token, error) {
+	if len(rawToken) > MaxTokenLength {
+		return &Token{}, &ValidationError{Errors: ValidationErrorMalformed, text: "token is too long"}
+	}
+
 	// Parse the token.
 	msg, alg, err := parseCompact(rawToken)
 	if err != nil {

@@ -36,6 +36,10 @@ type assertion struct {
 
 // parseAssertion parses a compact JWT signed with one of the accepted algorithms, without verifying its signature
 func parseAssertion(raw string) (*assertion, error) {
+	if len(raw) > fositejwt.MaxTokenLength {
+		return nil, errors.New("assertion is too long")
+	}
+
 	msg, err := jws.Parse([]byte(raw), jws.WithCompact())
 	if err != nil {
 		return nil, err
