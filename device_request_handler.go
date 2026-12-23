@@ -7,7 +7,6 @@ package fosite
 import (
 	"context"
 	"net/http"
-	"strings"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -60,8 +59,11 @@ func (f *Fosite) NewDeviceRequest(ctx context.Context, r *http.Request) (_ Devic
 }
 
 func (f *Fosite) validateDeviceScope(ctx context.Context, request *DeviceRequest) error {
-	scopes := Arguments(RemoveEmpty(strings.Split(request.Form.Get("scope"), " ")))
-	scopes, err := FilterRequestedScopes(f.Config.GetScopeStrategy(ctx), request.Client, scopes, f.Config.GetIgnoreUnknownScopes(ctx))
+	scopes, err := splitListParameter(request.Form, "scope")
+	if err != nil {
+		return err
+	}
+	scopes, err = FilterRequestedScopes(f.Config.GetScopeStrategy(ctx), request.Client, scopes, f.Config.GetIgnoreUnknownScopes(ctx))
 	if err != nil {
 		return err
 	}

@@ -7,7 +7,6 @@ package fosite
 import (
 	"context"
 	"net/http"
-	"strings"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -66,8 +65,16 @@ func (f *Fosite) NewAccessRequest(ctx context.Context, r *http.Request, session 
 		return accessRequest, errors.New("Session must not be nil")
 	}
 
-	accessRequest.SetRequestedScopes(RemoveEmpty(strings.Split(r.PostForm.Get("scope"), " ")))
-	accessRequest.GrantTypes = RemoveEmpty(strings.Split(r.PostForm.Get("grant_type"), " "))
+	scopes, err := splitListParameter(r.PostForm, "scope")
+	if err != nil {
+		return accessRequest, err
+	}
+	accessRequest.SetRequestedScopes(scopes)
+
+	accessRequest.GrantTypes, err = splitListParameter(r.PostForm, "grant_type")
+	if err != nil {
+		return accessRequest, err
+	}
 	if len(accessRequest.GrantTypes) < 1 {
 		return accessRequest, errorsx.WithStack(ErrInvalidRequest.WithHint("Request parameter 'grant_type' is missing"))
 	}

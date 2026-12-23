@@ -60,7 +60,10 @@ func (f *Fosite) authorizeRequestParametersFromOpenIDConnectRequest(ctx context.
 		trace.WithAttributes(attribute.Bool("is_par_request", isPARRequest)))
 	defer otelx.End(span, &err)
 
-	var scope Arguments = RemoveEmpty(strings.Split(request.Form.Get("scope"), " "))
+	scope, err := splitListParameter(request.Form, "scope")
+	if err != nil {
+		return err
+	}
 
 	// Even if a scope parameter is present in the Request Object value, a scope parameter MUST always be passed using
 	// the OAuth 2.0 request syntax containing the openid scope value to indicate to the underlying OAuth 2.0 logic that this is an OpenID Connect request.
@@ -257,7 +260,11 @@ func (f *Fosite) validateAuthorizeRedirectURI(ctx context.Context, request *Auth
 }
 
 func (f *Fosite) parseAuthorizeScope(_ *http.Request, request *AuthorizeRequest) error {
-	request.SetRequestedScopes(RemoveEmpty(strings.Split(request.Form.Get("scope"), " ")))
+	scopes, err := splitListParameter(request.Form, "scope")
+	if err != nil {
+		return err
+	}
+	request.SetRequestedScopes(scopes)
 
 	return nil
 }
@@ -269,7 +276,10 @@ func (f *Fosite) validateAuthorizePrompt(ctx context.Context, request *Authorize
 		return nil
 	}
 
-	requiredPrompt := RemoveEmpty(strings.Split(request.GetRequestForm().Get("prompt"), " "))
+	requiredPrompt, err := splitListParameter(request.GetRequestForm(), "prompt")
+	if err != nil {
+		return err
+	}
 	if len(requiredPrompt) == 0 {
 		return nil
 	}
@@ -308,14 +318,17 @@ func (f *Fosite) validateResponseTypes(r *http.Request, request *AuthorizeReques
 	// values, where the order of values does not matter (e.g., response
 	// type "a b" is the same as "b a").  The meaning of such composite
 	// response types is defined by their respective specifications.
-	responseTypes := RemoveEmpty(strings.Split(r.Form.Get("response_type"), " "))
+	responseTypes, err := splitListParameter(r.Form, "response_type")
+	if err != nil {
+		return err
+	}
 	if len(responseTypes) == 0 {
 		return errorsx.WithStack(ErrUnsupportedResponseType.WithHint("`The request is missing the 'response_type' parameter."))
 	}
 
 	var found bool
 	for _, t := range request.GetClient().GetResponseTypes() {
-		if Arguments(responseTypes).Matches(RemoveEmpty(strings.Split(t, " "))...) {
+		if responseTypes.Matches(RemoveEmpty(strings.Split(t, " "))...) {
 			found = true
 			break
 		}
@@ -441,8 +454,9 @@ func (f *Fosite) prepareAuthorizeRequestForErrorRedirect(ctx context.Context, r 
 	}
 
 	if request.GetResponseMode() == ResponseModeDefault {
-		responseTypes := RemoveEmpty(strings.Split(request.Form.Get("response_type"), " "))
-		if Arguments(responseTypes).ExactOne("code") {
+		// An oversized parameter names no response type, so the error goes into the fragment like that of any other unknown one
+		responseTypes, _ := splitListParameter(request.Form, "response_type")
+		if responseTypes.ExactOne("code") {
 			request.SetDefaultResponseMode(ResponseModeQuery)
 		} else {
 			request.SetDefaultResponseMode(ResponseModeFragment)

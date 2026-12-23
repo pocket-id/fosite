@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/pkg/errors"
@@ -18,6 +20,7 @@ import (
 
 	. "github.com/pocket-id/fosite"
 	"github.com/pocket-id/fosite/internal"
+	"github.com/pocket-id/fosite/storage"
 )
 
 func TestNewAccessRequest(t *testing.T) {
@@ -510,6 +513,59 @@ func TestNewAccessRequestMultipleResources(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tc.resources, GetResourceIndicators(ar.GetRequestForm()))
+		})
+	}
+}
+
+func TestRequestsWithTooManyScopesAreRefused(t *testing.T) {
+	store := storage.NewMemoryStore()
+	store.Clients["client"] = &DefaultClient{
+		ID:            "client",
+		Public:        true,
+		RedirectURIs:  []string{"https://foo.bar/cb"},
+		ResponseTypes: []string{"code"},
+		GrantTypes:    []string{"client_credentials", "urn:ietf:params:oauth:grant-type:device_code"},
+		Scopes:        []string{"*"},
+	}
+	provider := &Fosite{Store: store, Config: &Config{}}
+
+	for name, send := range map[string]func(*http.Request) error{
+		"token": func(r *http.Request) error {
+			_, err := provider.NewAccessRequest(r.Context(), r, new(DefaultSession))
+			return err
+		},
+		"authorize": func(r *http.Request) error {
+			_, err := provider.NewAuthorizeRequest(r.Context(), r)
+			return err
+		},
+		"device": func(r *http.Request) error {
+			_, err := provider.NewDeviceRequest(r.Context(), r)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hint := func(scope string) string {
+				form := url.Values{
+					"client_id":     {"client"},
+					"grant_type":    {"client_credentials"},
+					"response_type": {"code"},
+					"redirect_uri":  {"https://foo.bar/cb"},
+					"state":         {"strong-state"},
+					"scope":         {scope},
+				}
+				r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(form.Encode()))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				err := send(r)
+				if err == nil {
+					return ""
+				}
+				return ErrorToRFC6749Error(err).HintField
+			}
+
+			const refused = "The 'scope' parameter has too many values or is too long."
+			assert.NotEqual(t, refused, hint(strings.TrimSpace(strings.Repeat("a ", 256))))
+			assert.Equal(t, refused, hint(strings.TrimSpace(strings.Repeat("a ", 257))))
+			assert.Equal(t, refused, hint(strings.Repeat(".", 1<<20)))
 		})
 	}
 }

@@ -7,8 +7,11 @@ package fosite
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/ory/x/errorsx"
 )
 
 // StringInSlice returns true if needle exists in haystack
@@ -26,6 +29,22 @@ func RemoveEmpty(args []string) (ret []string) {
 		}
 	}
 	return
+}
+
+const (
+	// maxListParameterValues is far more than any client needs, because every requested scope is compared with every scope of the client
+	maxListParameterValues = 256
+	// maxListParameterLength bounds the values too, because the scope strategies split them into their parts
+	maxListParameterLength = 32 << 10
+)
+
+// splitListParameter returns the values of a space-delimited request parameter, which it only splits after checking its size
+func splitListParameter(form url.Values, name string) (Arguments, error) {
+	value := form.Get(name)
+	if len(value) > maxListParameterLength || strings.Count(value, " ") >= maxListParameterValues {
+		return nil, errorsx.WithStack(ErrInvalidRequest.WithHintf("The '%s' parameter has too many values or is too long.", name))
+	}
+	return RemoveEmpty(strings.Split(value, " ")), nil
 }
 
 // parseRequestForm parses the parameters of a request to an endpoint that accepts both GET and POST
