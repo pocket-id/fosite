@@ -76,8 +76,12 @@ func DefaultAlgorithmForKey(key any) (jwa.SignatureAlgorithm, error) {
 // algorithmsForRawKey lists the signature algorithms a raw key supports, its default first
 func algorithmsForRawKey(key any) []jwa.SignatureAlgorithm {
 	switch k := key.(type) {
-	case *rsa.PrivateKey, *rsa.PublicKey, rsa.PublicKey:
-		return []jwa.SignatureAlgorithm{jwa.RS256(), jwa.RS384(), jwa.RS512(), jwa.PS256(), jwa.PS384(), jwa.PS512()}
+	case *rsa.PrivateKey:
+		return rsaAlgorithms(&k.PublicKey)
+	case *rsa.PublicKey:
+		return rsaAlgorithms(k)
+	case rsa.PublicKey:
+		return rsaAlgorithms(&k)
 	case *ecdsa.PrivateKey:
 		return ecdsaAlgorithms(k.Curve)
 	case *ecdsa.PublicKey:
@@ -103,6 +107,18 @@ func algorithmsForRawKey(key any) []jwa.SignatureAlgorithm {
 	default:
 		return nil
 	}
+}
+
+// maxRSAKeyBits is the largest modulus a key may have, which is also what crypto/tls accepts
+const maxRSAKeyBits = 8192
+
+// rsaAlgorithms returns the algorithms of an RSA key
+// An oversized key has none, because a client chooses its own key and verifying one signature with a key of a million bits takes minutes
+func rsaAlgorithms(key *rsa.PublicKey) []jwa.SignatureAlgorithm {
+	if key.N.BitLen() > maxRSAKeyBits {
+		return nil
+	}
+	return []jwa.SignatureAlgorithm{jwa.RS256(), jwa.RS384(), jwa.RS512(), jwa.PS256(), jwa.PS384(), jwa.PS512()}
 }
 
 // ecdsaAlgorithms returns the algorithm RFC 7518 section 3.4 binds to a curve
