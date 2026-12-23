@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha512"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/pocket-id/fosite"
@@ -176,4 +177,12 @@ func TestGenerateFromString(t *testing.T) {
 		hash, _ := cg.GenerateHMACForString(context.Background(), c.text)
 		assert.Equal(t, c.hash, hash)
 	}
+}
+
+func TestSignatureDoesNotSplitTheToken(t *testing.T) {
+	strategy := HMACStrategy{}
+	token := strings.Repeat(".", 1<<20)
+	assert.Zero(t, testing.AllocsPerRun(10, func() {
+		strategy.Signature(token)
+	}))
 }

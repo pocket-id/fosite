@@ -28,12 +28,12 @@ type DefaultJWTStrategy struct {
 var _ AccessTokenStrategy = (*DefaultJWTStrategy)(nil)
 
 func signature(token string) string {
-	split := strings.Split(token, ".")
-	if len(split) != 3 {
+	// The token is not verified yet and can be megabytes of dots, so it is not split into all its parts
+	if strings.Count(token, ".") != 2 {
 		return ""
 	}
 
-	return split[2]
+	return token[strings.LastIndexByte(token, '.')+1:]
 }
 
 func (h *DefaultJWTStrategy) AccessTokenSignature(_ context.Context, token string) string {

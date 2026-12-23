@@ -159,11 +159,12 @@ func (c *HMACStrategy) validate(ctx context.Context, secret []byte, token string
 }
 
 func (*HMACStrategy) Signature(token string) string {
-	split := strings.Split(token, ".")
-	if len(split) != 2 {
+	// The token is not verified yet and can be megabytes of dots, so it is not split into all its parts
+	_, signature, ok := strings.Cut(token, ".")
+	if !ok || strings.Contains(signature, ".") {
 		return ""
 	}
-	return split[1]
+	return signature
 }
 
 // GenerateHMACForString returns an HMAC for a string

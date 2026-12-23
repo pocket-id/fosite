@@ -265,3 +265,14 @@ func TestAccessTokenRenewsIssuedAt(t *testing.T) {
 	// The session is persisted with the token, so its claims must match what was issued
 	assert.Equal(t, iat, r.Session.(*oauth2.JWTSession).JWTClaims.IssuedAt.Unix())
 }
+
+func TestAccessTokenSignatureDoesNotSplitTheToken(t *testing.T) {
+	strategy := &oauth2.DefaultJWTStrategy{}
+	assert.Equal(t, "c", strategy.AccessTokenSignature(t.Context(), "a.b.c"))
+	assert.Empty(t, strategy.AccessTokenSignature(t.Context(), "a.b"))
+
+	token := strings.Repeat(".", 1<<20)
+	assert.Zero(t, testing.AllocsPerRun(10, func() {
+		strategy.AccessTokenSignature(t.Context(), token)
+	}))
+}
