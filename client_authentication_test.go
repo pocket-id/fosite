@@ -594,6 +594,7 @@ func TestAuthenticateClientBoundsTheStoredAssertionID(t *testing.T) {
 	now := time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 	for name, claims := range map[string]jwt.MapClaims{
 		"without an expiry":     {"exp": 0, "jti": "id"},
+		"expired":               {"exp": now.Add(-time.Hour).Unix(), "jti": "id"},
 		"expiring this second":  {"exp": now.Unix(), "jti": "id"},
 		"expiring too late":     {"exp": now.Add(25 * time.Hour).Unix(), "jti": "id"},
 		"expiry that overflows": {"exp": int64(math.MaxInt64), "jti": "id"},

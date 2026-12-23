@@ -198,17 +198,15 @@ func (f *Fosite) DefaultClientAuthenticationStrategy(ctx context.Context, r *htt
 			}
 		})
 		if err != nil {
-			// Do not re-process already enhanced errors
 			var e *jwt.ValidationError
 			if errors.As(err, &e) {
-				if e.Inner != nil {
+				// Do not re-process already enhanced errors, which only the key lookup returns
+				if e.Has(jwt.ValidationErrorUnverifiable) && e.Inner != nil {
 					return nil, e.Inner
 				}
-				return nil, errorsx.WithStack(ErrInvalidClient.WithHint("Unable to verify the integrity of the 'client_assertion' value.").WithWrap(err).WithDebug(err.Error()))
+				return nil, errorsx.WithStack(ErrInvalidClient.WithHint("Unable to verify the 'client_assertion' value, check its signature and if its expiry time is set correctly.").WithWrap(err).WithDebug(err.Error()))
 			}
 			return nil, err
-		} else if err := token.Claims.Valid(); err != nil {
-			return nil, errorsx.WithStack(ErrInvalidClient.WithHint("Unable to verify the request object because its claims could not be validated, check if the expiry time is set correctly.").WithWrap(err).WithDebug(err.Error()))
 		}
 
 		claims := token.Claims
