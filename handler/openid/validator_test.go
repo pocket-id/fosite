@@ -195,7 +195,7 @@ func TestValidatePrompt(t *testing.T) {
 		},
 		{
 			d:         "should fail subject from ID token does not match subject from session",
-			prompt:    "login",
+			prompt:    "",
 			isPublic:  false,
 			expectErr: true,
 			s: &openid.DefaultSession{
@@ -242,13 +242,12 @@ func TestValidatePrompt(t *testing.T) {
 					Subject:     "foo",
 					RequestedAt: time.Now().UTC(),
 					AuthTime:    time.Now().UTC().Add(-time.Second),
-					ExpiresAt:   time.Now().UTC().Add(-time.Second),
 				},
 			},
 			idTokenHint: genIDToken(jwt.IDTokenClaims{
 				Subject:     "foo",
 				RequestedAt: time.Now(),
-				ExpiresAt:   time.Now().Add(time.Hour),
+				ExpiresAt:   time.Now().Add(-time.Hour),
 			}),
 		},
 	} {

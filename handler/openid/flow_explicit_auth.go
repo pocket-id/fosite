@@ -33,7 +33,6 @@ var oidcParameters = []string{
 	"max_age",
 	"prompt",
 	"acr_values",
-	"id_token_hint",
 	"nonce",
 }
 

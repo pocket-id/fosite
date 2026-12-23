@@ -30,7 +30,6 @@ var oidcParameters = []string{
 	"max_age",
 	"prompt",
 	"acr_values",
-	"id_token_hint",
 	"nonce",
 }
 
@@ -122,11 +121,14 @@ func TestExplicit_HandleAuthorizeEndpointRequest(t *testing.T) {
 			expectErr: fosite.ErrServerError,
 		},
 		{
-			description: "should pass",
+			description: "should pass without storing the id token hint",
 			setup: func() openid.ExplicitHandler {
 				h, store, provider := makeOpenIDConnectExplicitHandler(ctrl, fosite.MinParameterEntropy)
+				hint, _, err := h.OpenIDConnectRequestValidator.Strategy.Generate(context.Background(), jwt.MapClaims{"sub": "foo"}, jwt.NewHeaders())
+				require.NoError(t, err)
+				areq.Form.Set("id_token_hint", hint)
 				provider.EXPECT().OpenIDConnectRequestStorage().Return(store).Times(1)
-				store.EXPECT().CreateOpenIDConnectSession(gomock.Any(), "codeexample", gomock.Eq(areq.Sanitize(oidcParameters))).AnyTimes().Return(nil)
+				store.EXPECT().CreateOpenIDConnectSession(gomock.Any(), "codeexample", gomock.Eq(areq.Sanitize(oidcParameters))).Return(nil)
 				return h
 			},
 		},

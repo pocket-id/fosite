@@ -214,67 +214,6 @@ func TestJWTStrategy_GenerateIDToken(t *testing.T) {
 			},
 			expectErr: true,
 		},
-		{
-			description: "should pass because id_token_hint subject matches subject from claims",
-			setup: func() {
-				req = fosite.NewAccessRequest(&openid.DefaultSession{
-					Claims: &jwt.IDTokenClaims{
-						Subject:     "peter",
-						AuthTime:    time.Now().Add(-time.Hour).UTC(),
-						RequestedAt: time.Now().Add(-time.Minute),
-					},
-					Headers: &jwt.Headers{},
-				})
-				token, _ := j.GenerateIDToken(context.TODO(), time.Duration(0), fosite.NewAccessRequest(&openid.DefaultSession{
-					Claims: &jwt.IDTokenClaims{
-						Subject: "peter",
-					},
-					Headers: &jwt.Headers{},
-				}))
-				req.Form.Set("id_token_hint", token)
-			},
-			expectErr: false,
-		},
-		{
-			description: "should pass even though token is expired",
-			setup: func() {
-				req = fosite.NewAccessRequest(&openid.DefaultSession{
-					Claims: &jwt.IDTokenClaims{
-						Subject:     "peter",
-						AuthTime:    time.Now().Add(-time.Hour).UTC(),
-						RequestedAt: time.Now().Add(-time.Minute),
-					},
-					Headers: &jwt.Headers{},
-				})
-				token, _ := j.GenerateIDToken(context.TODO(), time.Duration(0), fosite.NewAccessRequest(&openid.DefaultSession{
-					Claims: &jwt.IDTokenClaims{
-						Subject:   "peter",
-						ExpiresAt: time.Now().Add(-time.Hour).UTC(),
-					},
-					Headers: &jwt.Headers{},
-				}))
-				req.Form.Set("id_token_hint", token)
-			},
-			expectErr: false,
-		},
-		{
-			description: "should fail because id_token_hint subject does not match subject from claims",
-			setup: func() {
-				req = fosite.NewAccessRequest(&openid.DefaultSession{
-					Claims: &jwt.IDTokenClaims{
-						Subject:     "peter",
-						AuthTime:    time.Now().Add(-time.Hour).UTC(),
-						RequestedAt: time.Now().Add(-time.Minute),
-					},
-					Headers: &jwt.Headers{},
-				})
-				token, _ := j.GenerateIDToken(context.TODO(), time.Duration(0), fosite.NewAccessRequest(&openid.DefaultSession{
-					Claims: &jwt.IDTokenClaims{Subject: "alice"}, Headers: &jwt.Headers{},
-				}))
-				req.Form.Set("id_token_hint", token)
-			},
-			expectErr: true,
-		},
 	} {
 		t.Run(fmt.Sprintf("case=%d/description=%s", k, c.description), func(t *testing.T) {
 			c.setup()

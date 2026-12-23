@@ -12,7 +12,6 @@ import (
 	"github.com/ory/x/errorsx"
 
 	"github.com/mohae/deepcopy"
-	"github.com/pkg/errors"
 
 	"github.com/ory/go-convenience/stringslice"
 	"github.com/pocket-id/fosite"
@@ -182,22 +181,6 @@ func (h DefaultStrategy) GenerateIDToken(ctx context.Context, lifespan time.Dura
 		// confidence in authentication.
 		if requester.GetRequestForm().Get("acr_values") != "" && claims.AuthenticationContextClassReference == "" {
 			claims.AuthenticationContextClassReference = "0"
-		}
-
-		if tokenHintString := requester.GetRequestForm().Get("id_token_hint"); tokenHintString != "" {
-			tokenHint, err := h.Signer.Decode(ctx, tokenHintString)
-			var ve *jwt.ValidationError
-			if errors.As(err, &ve) && ve.Has(jwt.ValidationErrorExpired) {
-				// Expired ID Tokens are allowed as values to id_token_hint
-			} else if err != nil {
-				return "", errorsx.WithStack(fosite.ErrServerError.WithWrap(err).WithDebugf("Unable to decode id token from 'id_token_hint' parameter because %s.", err.Error()))
-			}
-
-			if hintSub, _ := tokenHint.Claims["sub"].(string); hintSub == "" {
-				return "", errorsx.WithStack(fosite.ErrServerError.WithDebug("Provided id token from 'id_token_hint' does not have a subject."))
-			} else if hintSub != claims.Subject {
-				return "", errorsx.WithStack(fosite.ErrServerError.WithDebug("Subject from authorization mismatches id token subject from 'id_token_hint'."))
-			}
 		}
 	}
 
