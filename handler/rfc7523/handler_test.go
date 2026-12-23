@@ -148,7 +148,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) SetupTest() {
 
 	s.accessRequest = fosite.NewAccessRequest(new(fosite.DefaultSession))
 	s.accessRequest.Form = url.Values{}
-	s.accessRequest.Client = &fosite.DefaultClient{GrantTypes: []string{grantTypeJWTBearer}}
+	s.accessRequest.Client = &fosite.DefaultClient{ID: "client", GrantTypes: []string{grantTypeJWTBearer}, Scopes: []string{"valid_scope", "some_scope"}}
 	s.handler = &rfc7523.Handler{
 		Storage:  mockStorage,
 		Strategy: s.mockAccessTokenStrategyProvider,
@@ -740,6 +740,31 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionWithInvalidScope
 	)
 }
 
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionWithScopeOutsideOfTheClient() {
+	// arrange
+	ctx := context.Background()
+	s.accessRequest.GrantTypes = []string{grantTypeJWTBearer}
+	keyID := "my_key"
+	pubKey := s.createJWK(s.privateKey.Public(), keyID)
+	cl := s.createStandardClaim()
+
+	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
+	s.accessRequest.RequestedScope = []string{"admin"}
+	// A client that authenticates is limited to its scopes even if it did not have to authenticate
+	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerCanSkipClientAuth = true
+	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(3)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"admin"}, nil)
+	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
+
+	// act
+	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
+
+	// assert
+	s.ErrorIs(err, fosite.ErrInvalidScope)
+	s.Equal("The OAuth 2.0 Client is not allowed to request scope 'admin'.", fosite.ErrorToRFC6749Error(err).HintField)
+}
+
 func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestValidAssertion() {
 	// arrange
 	ctx := context.Background()
@@ -991,6 +1016,7 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestRequestIsValidWhenClientA
 	pubKey := s.createJWK(s.privateKey.Public(), keyID)
 	cl := s.createStandardClaim()
 	s.accessRequest.Client = &fosite.DefaultClient{}
+	s.accessRequest.RequestedScope = []string{"valid_scope"}
 	s.handler.Config.(*fosite.Config).GrantTypeJWTBearerCanSkipClientAuth = true
 	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
 	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)

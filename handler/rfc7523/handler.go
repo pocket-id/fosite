@@ -154,7 +154,13 @@ func (c *Handler) HandleTokenEndpointRequest(ctx context.Context, request fosite
 		return errorsx.WithStack(fosite.ErrServerError.WithWrap(err).WithDebug(err.Error()))
 	}
 
+	// A key can be trusted for more scopes than the client that presents the assertion
+	// Client authentication may be optional, and a request without it has a client without an ID
+	hasClient := request.GetClient().GetID() != ""
 	for _, scope := range request.GetRequestedScopes() {
+		if hasClient && !c.Config.GetScopeStrategy(ctx)(request.GetClient().GetScopes(), scope) {
+			return errorsx.WithStack(fosite.ErrInvalidScope.WithHintf("The OAuth 2.0 Client is not allowed to request scope '%s'.", scope))
+		}
 		if !c.Config.GetScopeStrategy(ctx)(scopes, scope) {
 			return errorsx.WithStack(fosite.ErrInvalidScope.WithHintf(`The public key registered for issuer "%s" and subject "%s" is not allowed to request scope "%s".`, issuer, subject, scope))
 		}
