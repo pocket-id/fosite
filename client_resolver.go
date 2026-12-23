@@ -143,8 +143,7 @@ type CIMDResolver struct {
 	initOnce sync.Once
 	slots    chan struct{}
 
-	failuresMu sync.Mutex
-	failures   map[string]cimdFailure
+	failures recentAttempts
 
 	jwksOnce    sync.Once
 	jwksFetcher JWKSFetcherStrategy
@@ -153,12 +152,50 @@ type CIMDResolver struct {
 // cimdMaxClientIDLength is far above any real client ID and bounds the memory that each remembered failure can take
 const cimdMaxClientIDLength = 2048
 
-// cimdMaxRememberedFailures bounds the memory that failed discoveries of made-up client IDs can take
-const cimdMaxRememberedFailures = 1024
+// maxRecentAttempts bounds the memory that fetches of made-up URLs can take
+const maxRecentAttempts = 1024
 
-type cimdFailure struct {
+// recentAttempts remembers the results of fetches that are not repeated for a while
+type recentAttempts struct {
+	mu       sync.Mutex
+	attempts map[string]recentAttempt
+}
+
+type recentAttempt struct {
 	err   error
 	until time.Time
+}
+
+func (r *recentAttempts) find(key string, now time.Time) (attempt recentAttempt, found bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	attempt, found = r.attempts[key]
+	if found && !now.Before(attempt.until) {
+		delete(r.attempts, key)
+		return recentAttempt{}, false
+	}
+	return attempt, found
+}
+
+func (r *recentAttempts) remember(key string, attempt recentAttempt) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	// Forgetting everything when full is enough, because the memory only spares requests and decides nothing
+	if len(r.attempts) >= maxRecentAttempts {
+		clear(r.attempts)
+	}
+	if r.attempts == nil {
+		r.attempts = map[string]recentAttempt{}
+	}
+	r.attempts[key] = attempt
+}
+
+func (r *recentAttempts) forget(key string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.attempts, key)
 }
 
 // acquire takes a discovery slot, and fails right away when all are taken
@@ -229,9 +266,7 @@ func (r *CIMDResolver) RefreshClient(ctx context.Context, clientID string) (Clie
 	}
 
 	// A forced refresh is how a fixed document is picked up, so it must not be answered with a remembered failure
-	r.failuresMu.Lock()
-	delete(r.failures, clientID)
-	r.failuresMu.Unlock()
+	r.failures.forget(clientID)
 	return r.discover(ctx, clientID, nil, true)
 }
 
@@ -273,39 +308,6 @@ func (r *CIMDResolver) discover(ctx context.Context, clientID string, next Clien
 	}
 }
 
-// recentFailure returns the error of a discovery that failed within the retry interval
-func (r *CIMDResolver) recentFailure(clientID string) error {
-	r.failuresMu.Lock()
-	defer r.failuresMu.Unlock()
-
-	failure, found := r.failures[clientID]
-	if !found {
-		return nil
-	}
-	if !r.now().Before(failure.until) {
-		delete(r.failures, clientID)
-		return nil
-	}
-	return failure.err
-}
-
-func (r *CIMDResolver) rememberFailure(clientID string, err error) {
-	if r.RetryAfterFailure <= 0 {
-		return
-	}
-	r.failuresMu.Lock()
-	defer r.failuresMu.Unlock()
-
-	// Forgetting everything when full is enough, because the memory only spares requests and decides nothing
-	if len(r.failures) >= cimdMaxRememberedFailures {
-		clear(r.failures)
-	}
-	if r.failures == nil {
-		r.failures = map[string]cimdFailure{}
-	}
-	r.failures[clientID] = cimdFailure{err: err, until: r.now().Add(r.RetryAfterFailure)}
-}
-
 func (r *CIMDResolver) fetchAndMaterialize(ctx context.Context, clientID string) (client Client, err error) {
 	if r.Fetcher == nil {
 		return nil, errors.New("CIMD fetcher is required")
@@ -318,8 +320,8 @@ func (r *CIMDResolver) fetchAndMaterialize(ctx context.Context, clientID string)
 	}
 
 	// A client ID that failed a moment ago is not fetched again, so nobody can make the server request the same document over and over
-	if err := r.recentFailure(clientID); err != nil {
-		return nil, err
+	if failure, found := r.failures.find(clientID, r.now()); found {
+		return nil, failure.err
 	}
 
 	release, err := r.acquire()
@@ -329,8 +331,8 @@ func (r *CIMDResolver) fetchAndMaterialize(ctx context.Context, clientID string)
 	defer release()
 
 	defer func() {
-		if err != nil {
-			r.rememberFailure(clientID, err)
+		if err != nil && r.RetryAfterFailure > 0 {
+			r.failures.remember(clientID, recentAttempt{err: err, until: r.now().Add(r.RetryAfterFailure)})
 		}
 	}()
 	document, cachePolicy, err := r.Fetcher.Fetch(ctx, clientID)

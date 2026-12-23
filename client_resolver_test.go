@@ -252,7 +252,7 @@ func TestCIMDResolver_IgnoresOversizedClientIDs(t *testing.T) {
 	})
 	require.ErrorIs(t, err, ErrNotFound)
 	assert.Zero(t, fetcher.calls)
-	assert.Empty(t, resolver.failures)
+	assert.Empty(t, resolver.failures.attempts)
 }
 
 func TestCIMDResolver_RefreshClientRequiresAssociation(t *testing.T) {

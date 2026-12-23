@@ -9,6 +9,8 @@ import (
 	"io"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/dgraph-io/ristretto/v2"
 	"github.com/hashicorp/go-retryablehttp"
 	"go.opentelemetry.io/otel/attribute"
@@ -22,12 +24,20 @@ import (
 
 const defaultJWKSFetcherStrategyCachePrefix = "github.com/pocket-id/fosite.DefaultJWKSFetcherStrategy:"
 
+const (
+	// jwksFetchTimeout leaves room for the retries of the default HTTP client
+	jwksFetchTimeout = 30 * time.Second
+
+	// jwksRefreshInterval is how long a location is not fetched again after a refresh or a failure
+	// It is short because a client that just rotated its keys may have to wait for it
+	jwksRefreshInterval = 10 * time.Second
+)
+
 // JWKSFetcherStrategy is a strategy which pulls (optionally caches) JSON Web Key Sets from a location,
 // typically a client's jwks_uri.
 type JWKSFetcherStrategy interface {
-	// Resolve returns the JSON Web Key Set, or an error if something went wrong. The forceRefresh, if true, forces
-	// the strategy to fetch the key from the remote. If forceRefresh is false, the strategy may use a caching strategy
-	// to fetch the key.
+	// Resolve returns the JSON Web Key Set, or an error if something went wrong.
+	// If ignoreCache is true, the strategy fetches the keys again, but it may refuse to do so more often than it considers reasonable and return the keys it has.
 	Resolve(ctx context.Context, location string, ignoreCache bool) (jwk.Set, error)
 }
 
@@ -37,6 +47,9 @@ type DefaultJWKSFetcherStrategy struct {
 	cache            *ristretto.Cache[string, jwk.Set]
 	ttl              time.Duration
 	clientSourceFunc func(ctx context.Context) *retryablehttp.Client
+
+	group     singleflight.Group
+	refreshes recentAttempts
 }
 
 // NewDefaultJWKSFetcherStrategy returns a new instance of the DefaultJWKSFetcherStrategy.
@@ -95,9 +108,8 @@ func JWKSFetcherWithHTTPClientSource(clientSourceFunc func(ctx context.Context) 
 	}
 }
 
-// Resolve returns the JSON Web Key Set, or an error if something went wrong. The forceRefresh, if true, forces
-// the strategy to fetch the key from the remote. If forceRefresh is false, the strategy may use a caching strategy
-// to fetch the key.
+// Resolve returns the JSON Web Key Set, or an error if something went wrong.
+// If ignoreCache is true, the keys are fetched again unless that already happened within the last seconds.
 func (s *DefaultJWKSFetcherStrategy) Resolve(ctx context.Context, location string, ignoreCache bool) (_ jwk.Set, err error) {
 	ctx, span := trace.SpanFromContext(ctx).TracerProvider().Tracer("github.com/pocket-id/fosite").Start(ctx, "DefaultJWKSFetcherStrategy.Resolve",
 		trace.WithAttributes(
@@ -107,42 +119,81 @@ func (s *DefaultJWKSFetcherStrategy) Resolve(ctx context.Context, location strin
 	defer otelx.End(span, &err)
 
 	cacheKey := defaultJWKSFetcherStrategyCachePrefix + location
-	key, ok := s.cache.Get(cacheKey)
+	set, ok := s.cache.Get(cacheKey)
 
 	span.SetAttributes(attribute.Bool("cache.hit", ok))
 
-	if !ok || ignoreCache {
-		req, err := retryablehttp.NewRequestWithContext(ctx, "GET", location, nil)
+	if ok && !ignoreCache {
+		return set, nil
+	}
+
+	// Every request for the location waits for this one fetch, so it must not end with the request that happened to start it
+	shared := context.WithoutCancel(ctx)
+	result := s.group.DoChan(location, func() (any, error) {
+		// Anyone can name a key that does not exist and thereby ask for a refresh, so a location is not fetched again right away
+		if refresh, found := s.refreshes.find(location, time.Now()); found {
+			if set, ok := s.cache.Get(cacheKey); ok {
+				return set, nil
+			}
+			if refresh.err != nil {
+				return nil, refresh.err
+			}
+		}
+
+		// The first fetch of a location does not count, so keys that were rotated since then are still found
+		set, err := s.fetch(shared, location)
+		if ignoreCache || err != nil {
+			s.refreshes.remember(location, recentAttempt{err: err, until: time.Now().Add(jwksRefreshInterval)})
+		}
 		if err != nil {
-			return nil, errorsx.WithStack(ErrServerError.WithHintf("Unable to create HTTP 'GET' request to fetch  JSON Web Keys from location '%s'.", location).WithWrap(err).WithDebug(err.Error()))
-		}
-
-		hc := s.client
-		if s.clientSourceFunc != nil {
-			hc = s.clientSourceFunc(ctx)
-		}
-
-		response, err := hc.Do(req)
-		if err != nil {
-			return nil, errorsx.WithStack(ErrServerError.WithHintf("Unable to fetch JSON Web Keys from location '%s'. Check for typos or other network issues.", location).WithWrap(err).WithDebug(err.Error()))
-		}
-		defer func(Body io.Closer) { _ = Body.Close() }(response.Body)
-		response.Body = io.NopCloser(io.LimitReader(response.Body, 10*1024*1024)) // limit to 10MiB
-
-		if response.StatusCode < 200 || response.StatusCode >= 400 {
-			return nil, errorsx.WithStack(ErrServerError.WithHintf("Expected successful status code in range of 200 - 399 from location '%s' but received code %d.", location, response.StatusCode))
-		}
-
-		set, err := jwk.ParseReader(response.Body)
-		if err != nil {
-			return nil, errorsx.WithStack(ErrServerError.WithHintf("Unable to decode JSON Web Keys from location '%s'. Please check for typos and if the URL returns valid JSON.", location).WithWrap(err).WithDebug(err.Error()))
+			return nil, err
 		}
 
 		_ = s.cache.SetWithTTL(cacheKey, set, 1, s.ttl)
 		return set, nil
+	})
+
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case fetched := <-result:
+		if fetched.Err != nil {
+			return nil, fetched.Err
+		}
+		return fetched.Val.(jwk.Set), nil
+	}
+}
+
+func (s *DefaultJWKSFetcherStrategy) fetch(ctx context.Context, location string) (jwk.Set, error) {
+	ctx, cancel := context.WithTimeout(ctx, jwksFetchTimeout)
+	defer cancel()
+
+	req, err := retryablehttp.NewRequestWithContext(ctx, "GET", location, nil)
+	if err != nil {
+		return nil, errorsx.WithStack(ErrServerError.WithHintf("Unable to create HTTP 'GET' request to fetch  JSON Web Keys from location '%s'.", location).WithWrap(err).WithDebug(err.Error()))
 	}
 
-	return key, nil
+	hc := s.client
+	if s.clientSourceFunc != nil {
+		hc = s.clientSourceFunc(ctx)
+	}
+
+	response, err := hc.Do(req)
+	if err != nil {
+		return nil, errorsx.WithStack(ErrServerError.WithHintf("Unable to fetch JSON Web Keys from location '%s'. Check for typos or other network issues.", location).WithWrap(err).WithDebug(err.Error()))
+	}
+	defer func(Body io.Closer) { _ = Body.Close() }(response.Body)
+	response.Body = io.NopCloser(io.LimitReader(response.Body, 10*1024*1024)) // limit to 10MiB
+
+	if response.StatusCode < 200 || response.StatusCode >= 400 {
+		return nil, errorsx.WithStack(ErrServerError.WithHintf("Expected successful status code in range of 200 - 399 from location '%s' but received code %d.", location, response.StatusCode))
+	}
+
+	set, err := jwk.ParseReader(response.Body)
+	if err != nil {
+		return nil, errorsx.WithStack(ErrServerError.WithHintf("Unable to decode JSON Web Keys from location '%s'. Please check for typos and if the URL returns valid JSON.", location).WithWrap(err).WithDebug(err.Error()))
+	}
+	return set, nil
 }
 
 func (s *DefaultJWKSFetcherStrategy) WaitForCache() {

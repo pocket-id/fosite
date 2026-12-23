@@ -440,6 +440,8 @@ func newCIMDJWKSFetcherStrategy(httpClient *http.Client) JWKSFetcherStrategy {
 	retryClient := retryablehttp.NewClient()
 	retryClient.HTTPClient = &limitedHTTPClient
 	retryClient.Logger = nil
+	// The metadata document chooses the URL, so a request to it must not be multiplied by retries
+	retryClient.RetryMax = 0
 	return NewDefaultJWKSFetcherStrategy(JWKSFetcherWithHTTPClient(retryClient))
 }
 

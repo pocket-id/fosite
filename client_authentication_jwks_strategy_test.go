@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -130,6 +132,70 @@ func TestDefaultJWKSFetcherStrategy(t *testing.T) {
 			}))
 		_, err := s.Resolve(ctx, "https://www.google.com", false)
 		require.ErrorIs(t, err, errRoundTrip)
+	})
+
+	t.Run("concurrent and repeated refreshes send one request", func(t *testing.T) {
+		var requests atomic.Int32
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			_, _ = w.Write([]byte(`{"keys":[]}`))
+		}))
+		defer ts.Close()
+
+		s := NewDefaultJWKSFetcherStrategy()
+		_, err := s.Resolve(ctx, ts.URL, false)
+		require.NoError(t, err)
+		s.(*DefaultJWKSFetcherStrategy).WaitForCache()
+
+		var wg sync.WaitGroup
+		for range 20 {
+			wg.Go(func() {
+				_, err := s.Resolve(ctx, ts.URL, true)
+				assert.NoError(t, err)
+			})
+		}
+		wg.Wait()
+		assert.EqualValues(t, 2, requests.Load())
+	})
+
+	t.Run("a failed fetch is not repeated right away", func(t *testing.T) {
+		var requests atomic.Int32
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		defer ts.Close()
+
+		s := NewDefaultJWKSFetcherStrategy()
+		for range 3 {
+			_, err := s.Resolve(ctx, ts.URL, false)
+			require.Error(t, err)
+		}
+		assert.EqualValues(t, 1, requests.Load())
+	})
+
+	t.Run("a fetch outlives the request that started it", func(t *testing.T) {
+		started, release := make(chan struct{}), make(chan struct{})
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			close(started)
+			<-release
+			_, _ = w.Write([]byte(`{"keys":[]}`))
+		}))
+		defer ts.Close()
+
+		s := NewDefaultJWKSFetcherStrategy()
+		first, cancel := context.WithCancel(ctx)
+		go func() {
+			<-started
+			cancel()
+		}()
+		_, err := s.Resolve(first, ts.URL, false)
+		require.ErrorIs(t, err, context.Canceled)
+
+		// The second request joins the fetch, because the server would panic if it was called again
+		time.AfterFunc(50*time.Millisecond, func() { close(release) })
+		_, err = s.Resolve(ctx, ts.URL, false)
+		require.NoError(t, err)
 	})
 
 	t.Run("case=error_network", func(t *testing.T) {
