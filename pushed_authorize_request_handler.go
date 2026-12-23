@@ -38,9 +38,8 @@ func (f *Fosite) NewPushedAuthorizeRequest(ctx context.Context, r *http.Request)
 		return request, errorsx.WithStack(ErrInvalidRequest.WithHintf("HTTP method is '%s', expected 'POST'.", r.Method))
 	}
 
-	if err := r.ParseMultipartForm(1 << 20); err != nil && err != http.ErrNotMultipart {
-		return request, errorsx.WithStack(ErrInvalidRequest.WithHint("Unable to parse HTTP body, make sure to send a properly formatted form request body.").WithWrap(err).WithDebug(err.Error()))
-	}
+	// Malformed parameters are skipped, and multipart bodies are not read because their file parts would fill the disk with temporary files
+	_ = r.ParseForm()
 	request.Form = r.Form
 	request.State = request.Form.Get("state")
 

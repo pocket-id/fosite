@@ -31,9 +31,8 @@ func AccessTokenFromRequest(req *http.Request) string {
 	if len(split) != 2 || !strings.EqualFold(split[0], "bearer") {
 		// Nothing in Authorization header, try access_token
 		// Empty string returned if there's no such parameter
-		if err := parseRequestForm(req); err != nil {
-			return ""
-		}
+		// Malformed parameters are skipped, and multipart bodies are not read because their file parts would fill the disk with temporary files
+		_ = req.ParseForm()
 		return req.Form.Get("access_token")
 	}
 

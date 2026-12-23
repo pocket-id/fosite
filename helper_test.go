@@ -4,11 +4,7 @@
 package fosite
 
 import (
-	"bytes"
 	"encoding/json"
-	"mime/multipart"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,26 +27,6 @@ func TestStringInSlice(t *testing.T) {
 		assert.Equal(t, c.ok, StringInSlice(c.needle, c.haystack), "%d", k)
 		t.Logf("Passed test case %d", k)
 	}
-}
-
-func TestParseRequestFormReadsTheBodyOfPostRequestsOnly(t *testing.T) {
-	parse := func(method string) *http.Request {
-		var body bytes.Buffer
-		writer := multipart.NewWriter(&body)
-		require.NoError(t, writer.WriteField("scope", "openid"))
-		require.NoError(t, writer.Close())
-
-		// The malformed parameter must not keep the valid ones from being read
-		r := httptest.NewRequest(method, "/?state=url&broken=%zz", &body)
-		r.Header.Set("Content-Type", writer.FormDataContentType())
-		_ = parseRequestForm(r)
-		return r
-	}
-
-	get := parse(http.MethodGet)
-	assert.Equal(t, "url", get.Form.Get("state"))
-	assert.Empty(t, get.Form.Get("scope"))
-	assert.Equal(t, "openid", parse(http.MethodPost).Form.Get("scope"))
 }
 
 func TestEscapeJSONString(t *testing.T) {

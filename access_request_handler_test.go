@@ -5,11 +5,14 @@
 package fosite_test
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -566,6 +569,56 @@ func TestRequestsWithTooManyScopesAreRefused(t *testing.T) {
 			assert.NotEqual(t, refused, hint(strings.TrimSpace(strings.Repeat("a ", 256))))
 			assert.Equal(t, refused, hint(strings.TrimSpace(strings.Repeat("a ", 257))))
 			assert.Equal(t, refused, hint(strings.Repeat(".", 1<<20)))
+		})
+	}
+}
+
+func TestUploadedFilesAreNotStored(t *testing.T) {
+	provider := &Fosite{Store: storage.NewMemoryStore(), Config: &Config{}}
+	for name, send := range map[string]func(*http.Request) error{
+		"token": func(r *http.Request) error {
+			_, err := provider.NewAccessRequest(r.Context(), r, new(DefaultSession))
+			return err
+		},
+		"authorize": func(r *http.Request) error {
+			_, err := provider.NewAuthorizeRequest(r.Context(), r)
+			return err
+		},
+		"pushed authorize": func(r *http.Request) error {
+			_, err := provider.NewPushedAuthorizeRequest(r.Context(), r)
+			return err
+		},
+		"introspection": func(r *http.Request) error {
+			_, err := provider.NewIntrospectionRequest(r.Context(), r, new(DefaultSession))
+			return err
+		},
+		"revocation": func(r *http.Request) error {
+			return provider.NewRevocationRequest(r.Context(), r)
+		},
+		"bearer token": func(r *http.Request) error {
+			assert.Empty(t, AccessTokenFromRequest(r))
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("TMPDIR", dir)
+
+			var body bytes.Buffer
+			writer := multipart.NewWriter(&body)
+			file, err := writer.CreateFormFile("file", "file")
+			require.NoError(t, err)
+			_, err = file.Write(make([]byte, 20<<20))
+			require.NoError(t, err)
+			require.NoError(t, writer.Close())
+
+			r := httptest.NewRequest(http.MethodPost, "/", &body)
+			r.Header.Set("Content-Type", writer.FormDataContentType())
+			_ = send(r)
+
+			stored, err := os.ReadDir(dir)
+			require.NoError(t, err)
+			assert.Empty(t, stored)
 		})
 	}
 }
