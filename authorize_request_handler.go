@@ -104,12 +104,12 @@ func (f *Fosite) authorizeRequestParametersFromOpenIDConnectRequest(ctx context.
 			var req *retryablehttp.Request
 			req, err = retryablehttp.NewRequestWithContext(ctx, "GET", location, nil)
 			if err != nil {
-				return errorsx.WithStack(ErrInvalidRequestURI.WithHintf("Unable to fetch OpenID Connect request parameters from 'request_uri' because: %s.", err.Error()).WithWrap(err).WithDebug(err.Error()))
+				return errorsx.WithStack(ErrInvalidRequestURI.WithHint("Unable to fetch OpenID Connect request parameters from 'request_uri'.").WithWrap(err).WithDebug(err.Error()))
 			}
 			response, err = f.Config.GetHTTPClient(ctx).Do(req)
 		}
 		if err != nil {
-			return errorsx.WithStack(ErrInvalidRequestURI.WithHintf("Unable to fetch OpenID Connect request parameters from 'request_uri' because: %s.", err.Error()).WithWrap(err).WithDebug(err.Error()))
+			return errorsx.WithStack(ErrInvalidRequestURI.WithHint("Unable to fetch OpenID Connect request parameters from 'request_uri'.").WithWrap(err).WithDebug(err.Error()))
 		}
 		defer func(Body io.ReadCloser) { _ = Body.Close() }(response.Body)
 		response.Body = io.NopCloser(io.LimitReader(response.Body, 10*1024*1024)) // limit to 10MiB
@@ -124,7 +124,7 @@ func (f *Fosite) authorizeRequestParametersFromOpenIDConnectRequest(ctx context.
 		}
 		body, err := io.ReadAll(bodyReader)
 		if err != nil {
-			return errorsx.WithStack(ErrInvalidRequestURI.WithHintf("Unable to fetch OpenID Connect request parameters from 'request_uri' because body parsing failed with: %s.", err).WithWrap(err).WithDebug(err.Error()))
+			return errorsx.WithStack(ErrInvalidRequestURI.WithHint("Unable to fetch OpenID Connect request parameters from 'request_uri'.").WithWrap(err).WithDebug(err.Error()))
 		}
 		if isCIMDClient && len(body) > DefaultCIMDReferencedURLMaxSize {
 			return errorsx.WithStack(ErrInvalidRequestURI.WithHint("Unable to fetch OpenID Connect request parameters from 'request_uri' because the response exceeds the maximum size."))

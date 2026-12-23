@@ -237,6 +237,14 @@ func TestAuthorizeRequestParametersFromOpenIDConnectRequest(t *testing.T) {
 			expectForm: url.Values{"scope": {"openid"}},
 		},
 		{
+			d:               "should not tell the caller why the request_uri cannot be fetched",
+			form:            url.Values{"scope": {"openid"}, "request_uri": {"unsupported://internal.example.com"}},
+			client:          &DefaultOpenIDConnectClient{RequestURIs: []string{"unsupported://internal.example.com"}},
+			expectErr:       ErrInvalidRequestURI,
+			expectErrReason: "Unable to fetch OpenID Connect request parameters from 'request_uri'.",
+			expectForm:      url.Values{"scope": {"openid"}},
+		},
+		{
 			d:          "should pass when request object uses algorithm none",
 			form:       url.Values{"scope": {"openid"}, "request": {validNoneRequestObject}},
 			client:     &DefaultOpenIDConnectClient{JSONWebKeysURI: reqJWK.URL, RequestObjectSigningAlgorithm: "none"},
