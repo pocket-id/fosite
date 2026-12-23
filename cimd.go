@@ -313,10 +313,13 @@ type CIMDJWKSResolver interface {
 	ResolveCIMDJSONWebKeys(context.Context, bool) (jwk.Set, error)
 }
 
+// cimdGrantTypes are the grants that issue nothing without a user's approval
+var cimdGrantTypes = []GrantType{GrantTypeAuthorizationCode, GrantTypeImplicit, GrantTypeRefreshToken, GrantTypeDeviceCode}
+
 // NewCIMDClient projects protocol-defined client metadata into Fosite's standard client interfaces.
 //
-// Authorization-server policy may wrap or transform the returned client to
-// restrict grants, scopes, audiences, or other locally controlled behavior.
+// Anyone can publish a document, so the client only gets the declared grants that need a user's approval.
+// An authorization server that allows more grants, or fewer scopes, has to set them on the returned client.
 func NewCIMDClient(doc *ClientMetadataDocument) (*CIMDClient, error) {
 	if doc == nil {
 		return nil, errors.New("client metadata document is required")
@@ -337,6 +340,12 @@ func NewCIMDClient(doc *ClientMetadataDocument) (*CIMDClient, error) {
 	grantTypes := append([]string(nil), doc.GrantTypes...)
 	if len(grantTypes) == 0 {
 		grantTypes = []string{"authorization_code"}
+	}
+	grantTypes = slices.DeleteFunc(grantTypes, func(grantType string) bool {
+		return !slices.Contains(cimdGrantTypes, GrantType(grantType))
+	})
+	if len(grantTypes) == 0 {
+		return nil, fmt.Errorf("client metadata document declares no supported grant type: %q", doc.GrantTypes)
 	}
 	responseTypes := append([]string(nil), doc.ResponseTypes...)
 	if len(responseTypes) == 0 {

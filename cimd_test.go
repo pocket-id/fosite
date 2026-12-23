@@ -267,6 +267,21 @@ func TestNewCIMDClient(t *testing.T) {
 		assert.True(t, client.IsPublic())
 	})
 
+	t.Run("grants without a user's approval are not taken from the document", func(t *testing.T) {
+		doc := &ClientMetadataDocument{
+			ClientID:     id,
+			RedirectURIs: []string{"https://app.example.com/callback"},
+			GrantTypes:   []string{"authorization_code", "client_credentials", "password", "urn:ietf:params:oauth:grant-type:jwt-bearer", "refresh_token"},
+		}
+		client, err := NewCIMDClient(doc)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"authorization_code", "refresh_token"}, client.GrantTypes)
+
+		doc.GrantTypes = []string{"client_credentials"}
+		_, err = NewCIMDClient(doc)
+		require.ErrorContains(t, err, "no supported grant type")
+	})
+
 	t.Run("a document without a supported method is rejected", func(t *testing.T) {
 		_, err := NewCIMDClient(&ClientMetadataDocument{
 			ClientID:                id,
