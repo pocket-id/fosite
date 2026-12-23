@@ -245,6 +245,13 @@ func TestWriteRevocationResponse(t *testing.T) {
 		{
 			input: args{
 				rw:  httptest.NewRecorder(),
+				err: errors.New("the storage is down"),
+			},
+			expectCode: http.StatusInternalServerError,
+		},
+		{
+			input: args{
+				rw:  httptest.NewRecorder(),
 				err: nil,
 			},
 			expectCode: http.StatusOK,

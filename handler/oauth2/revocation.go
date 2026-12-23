@@ -6,10 +6,9 @@ package oauth2
 
 import (
 	"context"
+	"errors"
 
 	"github.com/ory/x/errorsx"
-
-	"github.com/pkg/errors"
 
 	"github.com/pocket-id/fosite"
 )
@@ -78,5 +77,5 @@ func storeErrorsToRevocationError(err1, err2 error) error {
 	}
 
 	// there was an unexpected error => the token may still exist and the client should retry later
-	return errorsx.WithStack(fosite.ErrTemporarilyUnavailable)
+	return errorsx.WithStack(fosite.ErrTemporarilyUnavailable.WithWrap(errors.Join(err1, err2)))
 }

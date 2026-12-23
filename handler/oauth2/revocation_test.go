@@ -6,6 +6,7 @@ package oauth2_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -568,6 +569,9 @@ func TestRevokeToken(t *testing.T) {
 			err := h.RevokeToken(context.Background(), token, tokenType, c.client)
 			if c.expectErr != nil {
 				require.EqualError(t, err, c.expectErr.Error())
+				if errors.Is(err, fosite.ErrTemporarilyUnavailable) {
+					require.ErrorContains(t, fosite.ErrorToRFC6749Error(err).Cause(), "random error")
+				}
 			} else {
 				require.NoError(t, err)
 			}
