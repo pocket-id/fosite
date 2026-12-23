@@ -78,6 +78,8 @@ func TestValidateSignatureRejects(t *testing.T) {
 		".",
 		"foo.",
 		".foo",
+		"$foo.bar",
+		"foo.$bar",
 	} {
 		t.Run(fmt.Sprintf("case=%d", k), func(t *testing.T) {
 			err := cg.Validate(context.Background(), c)
