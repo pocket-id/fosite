@@ -6,6 +6,7 @@ package jwt
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -106,4 +107,14 @@ func TestMapClaimsTimesOutOfRange(t *testing.T) {
 	assert.NoError(t, MapClaims{"exp": 1e30}.Valid())
 	assert.Error(t, MapClaims{"nbf": 1e30}.Valid())
 	assert.Error(t, MapClaims{"iat": 1e30}.Valid())
+}
+
+func TestMapClaimsToleratesClockSkew(t *testing.T) {
+	now := time.Now()
+	slightlyAhead, farAhead := now.Add(ClockSkewLeeway/2).Unix(), now.Add(2*ClockSkewLeeway).Unix()
+
+	assert.NoError(t, MapClaims{"iat": slightlyAhead, "nbf": slightlyAhead}.Valid())
+	assert.Error(t, MapClaims{"iat": farAhead}.Valid())
+	assert.Error(t, MapClaims{"nbf": farAhead}.Valid())
+	assert.Error(t, MapClaims{"exp": now.Add(-ClockSkewLeeway / 2).Unix()}.Valid())
 }

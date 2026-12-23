@@ -341,7 +341,7 @@ func (c *Handler) validateTokenClaims(ctx context.Context, claims jwt.Token) err
 	}
 
 	notBefore, ok := claims.NotBefore()
-	if ok && !notBefore.Before(time.Now()) {
+	if ok && notBefore.After(time.Now().Add(fositejwt.ClockSkewLeeway)) {
 		return errorsx.WithStack(fosite.ErrInvalidGrant.
 			WithHintf(
 				`The JWT in "assertion" request parameter contains an "nbf" (not before) claim, that identifies the time "%s" before which the token MUST NOT be accepted.`,

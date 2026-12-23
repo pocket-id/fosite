@@ -32,6 +32,7 @@ import (
 	"github.com/pocket-id/fosite/handler/rfc7523"
 	"github.com/pocket-id/fosite/internal"
 	"github.com/pocket-id/fosite/internal/gen"
+	"github.com/pocket-id/fosite/token/jwt"
 )
 
 // claims holds the registered claims of a test assertion
@@ -950,6 +951,28 @@ func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionIsValidWhenNoSco
 
 	// assert
 	s.NoError(err, "no error expected, because assertion must be valid")
+}
+
+func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionIsValidWhenIssuerClockIsAhead() {
+	// arrange
+	ctx := context.Background()
+	s.accessRequest.GrantTypes = []string{grantTypeJWTBearer}
+	keyID := "my_key"
+	pubKey := s.createJWK(s.privateKey.Public(), keyID)
+	cl := s.createStandardClaim()
+	cl.NotBefore = newNumericDate(time.Now().Add(jwt.ClockSkewLeeway / 2))
+	s.accessRequest.Form.Add("assertion", s.createTestAssertion(cl, keyID))
+	s.mockStoreProvider.EXPECT().RFC7523KeyStorage().Return(s.mockStore).Times(4)
+	s.mockStore.EXPECT().GetPublicKey(ctx, cl.Issuer, cl.Subject, keyID).Return(pubKey, nil)
+	s.mockStore.EXPECT().GetPublicKeyScopes(ctx, cl.Issuer, cl.Subject, keyID).Return([]string{"valid_scope"}, nil)
+	s.mockStore.EXPECT().IsJWTUsed(ctx, cl.ID).Return(false, nil)
+	s.mockStore.EXPECT().MarkJWTUsedForTime(ctx, cl.ID, cl.Expiry.Time()).Return(nil)
+
+	// act
+	err := s.handler.HandleTokenEndpointRequest(ctx, s.accessRequest)
+
+	// assert
+	s.NoError(err)
 }
 
 func (s *AuthorizeJWTGrantRequestHandlerTestSuite) TestAssertionIsValidWhenJWTIDIsOptional() {

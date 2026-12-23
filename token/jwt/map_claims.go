@@ -18,6 +18,9 @@ import (
 
 var TimeFunc = time.Now
 
+// ClockSkewLeeway is how far the clock of an issuer may be ahead of ours
+const ClockSkewLeeway = 30 * time.Second
+
 // MapClaims provides backwards compatible validations from jwt-go.
 // It was taken from [here](https://raw.githubusercontent.com/form3tech-oss/jwt-go/master/map_claims.go).
 //
@@ -117,24 +120,26 @@ func saturatingInt64(f float64) int64 {
 }
 
 // Validates time based claims "exp, iat, nbf".
-// There is no accounting for clock skew.
+// The clock of the issuer may be ahead by up to ClockSkewLeeway.
+// An expired token gets no leeway, because its ID is only stored until it expires and it could be used again.
 // As well, if any of the above claims are not in the token, it will still
 // be considered a valid claim.
 func (m MapClaims) Valid() error {
 	vErr := new(ValidationError)
-	now := TimeFunc().Unix()
+	now := TimeFunc()
+	latestStart := now.Add(ClockSkewLeeway).Unix()
 
-	if !m.VerifyExpiresAt(now, false) {
+	if !m.VerifyExpiresAt(now.Unix(), false) {
 		vErr.Inner = errors.New("Token is expired")
 		vErr.Errors |= ValidationErrorExpired
 	}
 
-	if !m.VerifyIssuedAt(now, false) {
+	if !m.VerifyIssuedAt(latestStart, false) {
 		vErr.Inner = errors.New("Token used before issued")
 		vErr.Errors |= ValidationErrorIssuedAt
 	}
 
-	if !m.VerifyNotBefore(now, false) {
+	if !m.VerifyNotBefore(latestStart, false) {
 		vErr.Inner = errors.New("Token is not valid yet")
 		vErr.Errors |= ValidationErrorNotValidYet
 	}
