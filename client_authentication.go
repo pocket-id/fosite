@@ -32,6 +32,9 @@ type ClientAuthenticationStrategy func(context.Context, *http.Request, url.Value
 // #nosec:gosec G101 - False Positive
 const clientAssertionJWTBearerType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
+// maxClientAssertionJTILength bounds the ID of a client assertion, which is stored to detect a replay
+const maxClientAssertionJTILength = 256
+
 // isPublicKeySignatureAlgorithm reports whether a signature algorithm verifies with a public key, as every supported one but "none" and the HMAC algorithms does
 func isPublicKeySignatureAlgorithm(alg jwa.SignatureAlgorithm) bool {
 	return alg != jwt.SigningMethodNone && !alg.IsSymmetric() && jwt.IsSupportedSignatureAlgorithm(alg)
@@ -218,6 +221,8 @@ func (f *Fosite) DefaultClientAuthenticationStrategy(ctx context.Context, r *htt
 			return nil, errorsx.WithStack(ErrInvalidClient.WithHint("Claim 'sub' from 'client_assertion' must match the 'client_id' of the OAuth 2.0 Client."))
 		} else if jti, ok = claims["jti"].(string); !ok || len(jti) == 0 {
 			return nil, errorsx.WithStack(ErrInvalidClient.WithHint("Claim 'jti' from 'client_assertion' must be set but is not."))
+		} else if len(jti) > maxClientAssertionJTILength {
+			return nil, errorsx.WithStack(ErrInvalidClient.WithHintf("Claim 'jti' from 'client_assertion' must not be longer than %d bytes.", maxClientAssertionJTILength))
 		} else if f.Store.FositeClientManager().ClientAssertionJWTValid(ctx, jti) != nil {
 			return nil, errorsx.WithStack(ErrJTIKnown.WithHint("Claim 'jti' from 'client_assertion' MUST only be used once."))
 		}
@@ -239,8 +244,20 @@ func (f *Fosite) DefaultClientAuthenticationStrategy(ctx context.Context, r *htt
 		if err != nil {
 			return nil, errorsx.WithStack(err)
 		}
+
+		// The jti is stored until the assertion expires, so a client that chooses a distant expiry could fill the storage for good
+		// An assertion without an expiry, or one that expires this second, could be used again because its jti counts as expired right away
+		now := time.Now()
+		if expiry <= now.Unix() || expiry > now.Add(f.Config.GetJWTMaxDuration(ctx)).Unix() {
+			return nil, errorsx.WithStack(ErrInvalidClient.WithHintf("Claim 'exp' from 'client_assertion' must be in the future, but by no more than %s.", f.Config.GetJWTMaxDuration(ctx)))
+		}
 		if err := f.Store.FositeClientManager().SetClientAssertionJWT(ctx, jti, time.Unix(expiry, 0)); err != nil {
 			return nil, err
+		}
+
+		// The storage may forget the jti as soon as the assertion expires, so a second request that started before that could have stored it again
+		if expiry <= time.Now().Unix() {
+			return nil, errorsx.WithStack(ErrInvalidClient.WithHint("The 'client_assertion' has expired."))
 		}
 
 		if !audienceMatchesTokenURLs(claims, f.Config.GetTokenURLs(ctx)) {

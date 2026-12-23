@@ -206,6 +206,7 @@ type Config struct {
 	GrantTypeJWTBearerIssuedDateOptional bool
 
 	// GrantTypeJWTBearerMaxDuration sets the maximum time after JWT issued date, during which the JWT is considered valid.
+	// It also limits how far in the future a client assertion may expire.
 	GrantTypeJWTBearerMaxDuration time.Duration
 
 	// ClientAuthenticationStrategy indicates the Strategy to authenticate client requests

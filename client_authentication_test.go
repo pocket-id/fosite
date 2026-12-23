@@ -14,10 +14,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
@@ -577,6 +580,40 @@ func TestAuthenticateClientTwice(t *testing.T) {
 	assert.Nil(t, c)
 }
 
+func TestAuthenticateClientBoundsTheStoredAssertionID(t *testing.T) {
+	key := gen.MustRSAKey()
+	store := storage.NewMemoryStore()
+	store.Clients["bar"] = &DefaultOpenIDConnectClient{
+		DefaultClient:           &DefaultClient{ID: "bar"},
+		JSONWebKeys:             gen.MustJWKSet(gen.MustJWK(&key.PublicKey, "kid-foo", "", "sig")),
+		TokenEndpointAuthMethod: "private_key_jwt",
+	}
+	f := &Fosite{Store: store, Config: &Config{TokenURL: "token-url"}}
+
+	// The clock of synctest starts here and stands still, so an assertion cannot reach the next second before it is checked
+	now := time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+	for name, claims := range map[string]jwt.MapClaims{
+		"without an expiry":     {"exp": 0, "jti": "id"},
+		"expiring this second":  {"exp": now.Unix(), "jti": "id"},
+		"expiring too late":     {"exp": now.Add(25 * time.Hour).Unix(), "jti": "id"},
+		"expiry that overflows": {"exp": int64(math.MaxInt64), "jti": "id"},
+		"expiry out of range":   {"exp": 1e30, "jti": "id"},
+		"with an oversized jti": {"exp": now.Add(time.Hour).Unix(), "jti": strings.Repeat("a", 257)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			claims["sub"], claims["iss"], claims["aud"] = "bar", "bar", "token-url"
+			synctest.Test(t, func(t *testing.T) {
+				_, err := f.AuthenticateClient(t.Context(), new(http.Request), url.Values{
+					"client_assertion":      {mustGenerateRSAAssertion(t, claims, key, "kid-foo")},
+					"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+				})
+				require.ErrorIs(t, err, ErrInvalidClient)
+			})
+			assert.Empty(t, store.BlacklistedJTIs)
+		})
+	}
+}
+
 func mustGenerateAssertion(t *testing.T, claims jwt.MapClaims, alg jwa.SignatureAlgorithm, key any, kid string) string {
 	token := jwt.NewWithClaims(alg, claims)
 	if kid != "" {
@@ -719,5 +756,38 @@ func TestAuthenticateClientWithMLDSAAndEdDSAAssertions(t *testing.T) {
 		c.JSONWebKeys = gen.MustJWKSet(gen.MustJWK(mldsaKeys["ML-DSA-65"].PublicKey(), "pq", "", "enc"))
 		_, err := authenticate(c, mustGenerateAssertion(t, claims(), jwa.MLDSA65(), mldsaKeys["ML-DSA-65"], "pq"))
 		requireNoUsableKey(t, err)
+	})
+}
+
+// slowAssertionStore takes longer to answer than the assertion is valid
+type slowAssertionStore struct {
+	*storage.MemoryStore
+}
+
+func (s slowAssertionStore) FositeClientManager() ClientManager { return s }
+
+func (s slowAssertionStore) SetClientAssertionJWT(ctx context.Context, jti string, exp time.Time) error {
+	time.Sleep(2 * time.Minute)
+	return s.MemoryStore.SetClientAssertionJWT(ctx, jti, exp)
+}
+
+func TestAuthenticateClientRefusesAnAssertionThatExpiresMeanwhile(t *testing.T) {
+	key := gen.MustRSAKey()
+	synctest.Test(t, func(t *testing.T) {
+		store := slowAssertionStore{storage.NewMemoryStore()}
+		store.Clients["bar"] = &DefaultOpenIDConnectClient{
+			DefaultClient:           &DefaultClient{ID: "bar"},
+			JSONWebKeys:             gen.MustJWKSet(gen.MustJWK(&key.PublicKey, "kid-foo", "", "sig")),
+			TokenEndpointAuthMethod: "private_key_jwt",
+		}
+		f := &Fosite{Store: store, Config: &Config{TokenURL: "token-url"}}
+
+		_, err := f.AuthenticateClient(t.Context(), new(http.Request), url.Values{
+			"client_assertion": {mustGenerateRSAAssertion(t, jwt.MapClaims{
+				"sub": "bar", "iss": "bar", "aud": "token-url", "jti": "id", "exp": time.Now().Add(time.Minute).Unix(),
+			}, key, "kid-foo")},
+			"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+		})
+		require.ErrorIs(t, err, ErrInvalidClient)
 	})
 }
