@@ -121,6 +121,26 @@ func TestDefaultAudienceMatchingStrategy(t *testing.T) {
 			n:   []string{"foobar"},
 			err: false,
 		},
+		{
+			h:   []string{"urn:profile"},
+			n:   []string{"urn:profile"},
+			err: false,
+		},
+		{
+			h:   []string{"urn:profile"},
+			n:   []string{"urn:billing"},
+			err: true,
+		},
+		{
+			h:   []string{"https://cloud.ory.sh/api?tenant=a"},
+			n:   []string{"https://cloud.ory.sh/api?tenant=b"},
+			err: true,
+		},
+		{
+			h:   []string{"https://alice@cloud.ory.sh/api"},
+			n:   []string{"https://bob@cloud.ory.sh/api"},
+			err: true,
+		},
 	} {
 		t.Run(fmt.Sprintf("case=%d", k), func(t *testing.T) {
 			err := DefaultAudienceMatchingStrategy(tc.h, tc.n)

@@ -31,9 +31,9 @@ func DefaultAudienceMatchingStrategy(haystack []string, needle []string) error {
 				return errorsx.WithStack(ErrInvalidRequest.WithHintf("Unable to parse whitelisted audience '%s'.", h).WithWrap(err).WithDebug(err.Error()))
 			}
 
+			// Only a path can be extended, so everything else must match exactly, such as the text of a URN or a query that names a tenant
 			allowedPath := strings.TrimRight(hu.Path, "/")
-			if nu.Scheme == hu.Scheme &&
-				nu.Host == hu.Host &&
+			if withoutPath(*nu) == withoutPath(*hu) &&
 				(nu.Path == hu.Path ||
 					nu.Path == allowedPath ||
 					len(nu.Path) > len(allowedPath) && strings.TrimRight(nu.Path[:len(allowedPath)+1], "/")+"/" == allowedPath+"/") {
@@ -47,6 +47,11 @@ func DefaultAudienceMatchingStrategy(haystack []string, needle []string) error {
 	}
 
 	return nil
+}
+
+func withoutPath(u url.URL) string {
+	u.Path, u.RawPath = "", ""
+	return u.String()
 }
 
 // ExactAudienceMatchingStrategy does not assume that audiences are URIs, but compares strings as-is and
