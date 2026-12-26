@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/ory/x/errorsx"
-	"github.com/ory/x/otelx"
+	"github.com/pocket-id/fosite/v2/internal/otelx"
 )
 
 // NewIntrospectionRequest initiates token introspection as defined in
