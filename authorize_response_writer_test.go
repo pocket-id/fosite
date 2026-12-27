@@ -95,3 +95,69 @@ func TestNewAuthorizeResponse(t *testing.T) {
 		t.Logf("Passed test case %d", k)
 	}
 }
+
+func TestNewAuthorizeResponseTransaction(t *testing.T) {
+	type inTransaction struct{}
+	commitErr := errors.New("commit failed")
+	handlerErr := ErrInvalidRequest.WithHint("rejected by a handler")
+
+	for _, tc := range []struct {
+		name        string
+		attempts    int
+		handlerErr  error
+		commitErr   error
+		expectErr   error
+		expectCause error
+	}{
+		{name: "commits once for all handlers", attempts: 1},
+		{name: "returns only the code of the last attempt when the storage retries", attempts: 2},
+		{name: "keeps the error of a handler", attempts: 1, handlerErr: handlerErr, expectErr: handlerErr},
+		{name: "reports a failed commit as a server error", attempts: 1, commitErr: commitErr, expectErr: ErrServerError, expectCause: commitErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			codeHandler, sessionHandler := NewMockAuthorizeEndpointHandler(ctrl), NewMockAuthorizeEndpointHandler(ctrl)
+			transactional := NewMockTransactional(ctrl)
+			provider := &Fosite{
+				Store: struct {
+					*MockStorage
+					*MockTransactional
+				}{NewMockStorage(ctrl), transactional},
+				Config: &Config{AuthorizeEndpointHandlers: AuthorizeEndpointHandlers{codeHandler, sessionHandler}},
+			}
+
+			transactional.EXPECT().Transaction(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, fn func(context.Context) error) error {
+				for range tc.attempts {
+					if err := fn(context.WithValue(ctx, inTransaction{}, true)); err != nil {
+						return err
+					}
+				}
+				return tc.commitErr
+			})
+			codeHandler.EXPECT().HandleAuthorizeEndpointRequest(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, ar AuthorizeRequester, resp AuthorizeResponder) error {
+				assert.NotNil(t, ctx.Value(inTransaction{}))
+				resp.AddParameter("code", "code")
+				ar.SetResponseTypeHandled("code")
+				return nil
+			}).Times(tc.attempts)
+			sessionHandler.EXPECT().HandleAuthorizeEndpointRequest(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, _ AuthorizeRequester, _ AuthorizeResponder) error {
+				assert.NotNil(t, ctx.Value(inTransaction{}))
+				return tc.handlerErr
+			}).Times(tc.attempts)
+
+			ar := NewAuthorizeRequest()
+			ar.ResponseTypes = Arguments{"code"}
+			resp, err := provider.NewAuthorizeResponse(t.Context(), ar, new(DefaultSession))
+			if tc.expectErr != nil {
+				assert.ErrorIs(t, err, tc.expectErr)
+				assert.Nil(t, resp)
+				if tc.expectCause != nil {
+					assert.ErrorIs(t, err, tc.expectCause)
+				}
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, []string{"code"}, resp.GetParameters()["code"])
+		})
+	}
+}
