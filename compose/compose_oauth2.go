@@ -87,6 +87,7 @@ func OAuth2TokenRevocationFactory(_ fosite.Configurator, storage fosite.Storage,
 			oauth2.RefreshTokenStrategyProvider
 		}),
 		Storage: storage.(interface {
+			fosite.Transactional
 			oauth2.AccessTokenStorageProvider
 			oauth2.RefreshTokenStorageProvider
 			oauth2.TokenRevocationStorageProvider

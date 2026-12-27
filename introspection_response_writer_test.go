@@ -29,10 +29,12 @@ func TestWriteIntrospectionError(t *testing.T) {
 	defer c.Finish()
 
 	rw := internal.NewMockResponseWriter(c)
+	header := http.Header{}
 	rw.EXPECT().WriteHeader(http.StatusUnauthorized)
-	rw.EXPECT().Header().AnyTimes().Return(http.Header{})
+	rw.EXPECT().Header().AnyTimes().Return(header)
 	rw.EXPECT().Write(gomock.Any())
 	f.WriteIntrospectionError(context.Background(), rw, errorsx.WithStack(ErrRequestUnauthorized))
+	assert.Equal(t, []string{`Bearer realm="OAuth 2.0 Client"`, `Basic realm="OAuth 2.0 Client"`}, header.Values("WWW-Authenticate"))
 
 	rw.EXPECT().WriteHeader(http.StatusBadRequest)
 	rw.EXPECT().Write(gomock.Any())

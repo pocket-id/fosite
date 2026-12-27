@@ -19,6 +19,9 @@ import (
 )
 
 func TestRevokeToken(t *testing.T) {
+	type transactionKey struct{}
+	inTransaction := gomock.Cond(func(ctx context.Context) bool { return ctx.Value(transactionKey{}) != nil })
+
 	for k, c := range []struct {
 		description string
 		mock        func(
@@ -36,12 +39,13 @@ func TestRevokeToken(t *testing.T) {
 			token *string,
 			tokenType *fosite.TokenType,
 		)
-		expectErr error
-		client    fosite.Client
+		expectErr     error
+		expectRevoked bool
+		client        fosite.Client
 	}{
 		{
 			description: "should fail - token was issued to another client",
-			expectErr:   fosite.ErrUnauthorizedClient,
+			expectErr:   fosite.ErrInvalidGrant,
 			client:      &fosite.DefaultClient{ID: "bar"},
 			mock: func(
 				ar *internal.MockAccessRequester,
@@ -71,9 +75,10 @@ func TestRevokeToken(t *testing.T) {
 			},
 		},
 		{
-			description: "should pass - refresh token discovery first; refresh token found",
-			expectErr:   nil,
-			client:      &fosite.DefaultClient{ID: "bar"},
+			description:   "should pass - refresh token discovery first; refresh token found",
+			expectErr:     nil,
+			expectRevoked: true,
+			client:        &fosite.DefaultClient{ID: "bar"},
 			mock: func(
 				ar *internal.MockAccessRequester,
 				tokenRevocationStorageProvider *internal.MockTokenRevocationStorageProvider,
@@ -101,14 +106,15 @@ func TestRevokeToken(t *testing.T) {
 				ar.EXPECT().GetClient().Return(&fosite.DefaultClient{ID: "bar"})
 
 				tokenRevocationStorageProvider.EXPECT().TokenRevocationStorage().Return(tokenRevocationStorage).Times(2)
-				tokenRevocationStorage.EXPECT().RevokeRefreshToken(gomock.Any(), gomock.Any())
-				tokenRevocationStorage.EXPECT().RevokeAccessToken(gomock.Any(), gomock.Any())
+				tokenRevocationStorage.EXPECT().RevokeRefreshToken(inTransaction, gomock.Any())
+				tokenRevocationStorage.EXPECT().RevokeAccessToken(inTransaction, gomock.Any())
 			},
 		},
 		{
-			description: "should pass - access token discovery first; access token found",
-			expectErr:   nil,
-			client:      &fosite.DefaultClient{ID: "bar"},
+			description:   "should pass - access token discovery first; access token found",
+			expectErr:     nil,
+			expectRevoked: true,
+			client:        &fosite.DefaultClient{ID: "bar"},
 			mock: func(
 				ar *internal.MockAccessRequester,
 				tokenRevocationStorageProvider *internal.MockTokenRevocationStorageProvider,
@@ -136,14 +142,15 @@ func TestRevokeToken(t *testing.T) {
 				ar.EXPECT().GetClient().Return(&fosite.DefaultClient{ID: "bar"})
 
 				tokenRevocationStorageProvider.EXPECT().TokenRevocationStorage().Return(tokenRevocationStorage).Times(2)
-				tokenRevocationStorage.EXPECT().RevokeRefreshToken(gomock.Any(), gomock.Any())
-				tokenRevocationStorage.EXPECT().RevokeAccessToken(gomock.Any(), gomock.Any())
+				tokenRevocationStorage.EXPECT().RevokeRefreshToken(inTransaction, gomock.Any())
+				tokenRevocationStorage.EXPECT().RevokeAccessToken(inTransaction, gomock.Any())
 			},
 		},
 		{
-			description: "should pass - refresh token discovery first; refresh token not found",
-			expectErr:   nil,
-			client:      &fosite.DefaultClient{ID: "bar"},
+			description:   "should pass - refresh token discovery first; refresh token not found",
+			expectErr:     nil,
+			expectRevoked: true,
+			client:        &fosite.DefaultClient{ID: "bar"},
 			mock: func(
 				ar *internal.MockAccessRequester,
 				tokenRevocationStorageProvider *internal.MockTokenRevocationStorageProvider,
@@ -177,14 +184,15 @@ func TestRevokeToken(t *testing.T) {
 				ar.EXPECT().GetClient().Return(&fosite.DefaultClient{ID: "bar"})
 
 				tokenRevocationStorageProvider.EXPECT().TokenRevocationStorage().Return(tokenRevocationStorage).Times(2)
-				tokenRevocationStorage.EXPECT().RevokeRefreshToken(gomock.Any(), gomock.Any())
-				tokenRevocationStorage.EXPECT().RevokeAccessToken(gomock.Any(), gomock.Any())
+				tokenRevocationStorage.EXPECT().RevokeRefreshToken(inTransaction, gomock.Any())
+				tokenRevocationStorage.EXPECT().RevokeAccessToken(inTransaction, gomock.Any())
 			},
 		},
 		{
-			description: "should pass - access token discovery first; access token not found",
-			expectErr:   nil,
-			client:      &fosite.DefaultClient{ID: "bar"},
+			description:   "should pass - access token discovery first; access token not found",
+			expectErr:     nil,
+			expectRevoked: true,
+			client:        &fosite.DefaultClient{ID: "bar"},
 			mock: func(
 				ar *internal.MockAccessRequester,
 				tokenRevocationStorageProvider *internal.MockTokenRevocationStorageProvider,
@@ -218,8 +226,8 @@ func TestRevokeToken(t *testing.T) {
 				ar.EXPECT().GetClient().Return(&fosite.DefaultClient{ID: "bar"})
 
 				tokenRevocationStorageProvider.EXPECT().TokenRevocationStorage().Return(tokenRevocationStorage).Times(2)
-				tokenRevocationStorage.EXPECT().RevokeRefreshToken(gomock.Any(), gomock.Any())
-				tokenRevocationStorage.EXPECT().RevokeAccessToken(gomock.Any(), gomock.Any())
+				tokenRevocationStorage.EXPECT().RevokeRefreshToken(inTransaction, gomock.Any())
+				tokenRevocationStorage.EXPECT().RevokeAccessToken(inTransaction, gomock.Any())
 			},
 		},
 		{
@@ -457,8 +465,8 @@ func TestRevokeToken(t *testing.T) {
 				ar.EXPECT().GetClient().Return(&fosite.DefaultClient{ID: "bar"})
 
 				tokenRevocationStorageProvider.EXPECT().TokenRevocationStorage().Return(tokenRevocationStorage).Times(2)
-				tokenRevocationStorage.EXPECT().RevokeRefreshToken(gomock.Any(), gomock.Any()).Return(fosite.ErrNotFound)
-				tokenRevocationStorage.EXPECT().RevokeAccessToken(gomock.Any(), gomock.Any()).Return(fmt.Errorf("random error"))
+				tokenRevocationStorage.EXPECT().RevokeRefreshToken(inTransaction, gomock.Any()).Return(fosite.ErrNotFound)
+				tokenRevocationStorage.EXPECT().RevokeAccessToken(inTransaction, gomock.Any()).Return(fmt.Errorf("random error"))
 			},
 		},
 		{
@@ -491,9 +499,8 @@ func TestRevokeToken(t *testing.T) {
 				ar.EXPECT().GetID()
 				ar.EXPECT().GetClient().Return(&fosite.DefaultClient{ID: "bar"})
 
-				tokenRevocationStorageProvider.EXPECT().TokenRevocationStorage().Return(tokenRevocationStorage).Times(2)
-				tokenRevocationStorage.EXPECT().RevokeRefreshToken(gomock.Any(), gomock.Any()).Return(fmt.Errorf("random error"))
-				tokenRevocationStorage.EXPECT().RevokeAccessToken(gomock.Any(), gomock.Any()).Return(fosite.ErrNotFound)
+				tokenRevocationStorageProvider.EXPECT().TokenRevocationStorage().Return(tokenRevocationStorage).Times(1)
+				tokenRevocationStorage.EXPECT().RevokeRefreshToken(inTransaction, gomock.Any()).Return(fmt.Errorf("random error"))
 			},
 		},
 	} {
@@ -525,11 +532,19 @@ func TestRevokeToken(t *testing.T) {
 			var token string
 			var tokenType fosite.TokenType
 
+			transactional := internal.NewMockTransactional(ctrl)
+			transactional.EXPECT().Transaction(gomock.Any(), gomock.Any()).AnyTimes().
+				DoAndReturn(func(ctx context.Context, f func(ctx context.Context) error) error {
+					return f(context.WithValue(ctx, transactionKey{}, true))
+				})
+
 			mockStorage := struct {
+				*internal.MockTransactional
 				*internal.MockTokenRevocationStorageProvider
 				*internal.MockAccessTokenStorageProvider
 				*internal.MockRefreshTokenStorageProvider
 			}{
+				MockTransactional:                  transactional,
 				MockTokenRevocationStorageProvider: tokenRevocationStorageProvider,
 				MockAccessTokenStorageProvider:     accessTokenStorageProvider,
 				MockRefreshTokenStorageProvider:    refreshTokenStorageProvider,
@@ -566,7 +581,7 @@ func TestRevokeToken(t *testing.T) {
 			)
 
 			// invoke function under test
-			err := h.RevokeToken(context.Background(), token, tokenType, c.client)
+			revoked, err := h.RevokeToken(context.Background(), token, tokenType, c.client)
 			if c.expectErr != nil {
 				require.EqualError(t, err, c.expectErr.Error())
 				if errors.Is(err, fosite.ErrTemporarilyUnavailable) {
@@ -574,6 +589,11 @@ func TestRevokeToken(t *testing.T) {
 				}
 			} else {
 				require.NoError(t, err)
+			}
+			if c.expectRevoked {
+				require.Equal(t, ar, revoked)
+			} else {
+				require.Nil(t, revoked)
 			}
 		})
 	}

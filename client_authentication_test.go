@@ -125,7 +125,7 @@ func TestAuthenticateClient(t *testing.T) {
 			client:    &DefaultOpenIDConnectClient{DefaultClient: &DefaultClient{ID: "foo"}, TokenEndpointAuthMethod: "client_secret_basic"},
 			form:      url.Values{},
 			r:         new(http.Request),
-			expectErr: ErrInvalidRequest,
+			expectErr: ErrInvalidClient,
 		},
 		{
 			d:         "should fail because client does not exist",

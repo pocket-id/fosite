@@ -41,6 +41,10 @@ func (f *Fosite) WriteIntrospectionError(ctx context.Context, rw http.ResponseWr
 
 	// Inactive token errors should never written out as an error.
 	if !errors.Is(err, ErrInactiveToken) && (errors.Is(err, ErrInvalidRequest) || errors.Is(err, ErrRequestUnauthorized)) {
+		// Unlike the other endpoints, this one also accepts a bearer token, for which RFC 6750 requires a challenge of its own
+		if errors.Is(err, ErrRequestUnauthorized) {
+			rw.Header().Add("WWW-Authenticate", `Bearer realm="OAuth 2.0 Client"`)
+		}
 		f.writeJsonError(ctx, rw, nil, err)
 		return
 	}

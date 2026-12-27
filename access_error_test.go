@@ -34,6 +34,27 @@ func TestWriteAccessError(t *testing.T) {
 	f.WriteAccessError(context.Background(), rw, nil, ErrInvalidRequest)
 }
 
+func TestJSONErrorsChallengeUnauthenticatedClients(t *testing.T) {
+	f := &Fosite{Config: new(Config)}
+	for name, write := range map[string]func(http.ResponseWriter, error){
+		"token":                func(rw http.ResponseWriter, err error) { f.WriteAccessError(t.Context(), rw, nil, err) },
+		"pushed authorization": func(rw http.ResponseWriter, err error) { f.WritePushedAuthorizeError(t.Context(), rw, nil, err) },
+		"revocation":           func(rw http.ResponseWriter, err error) { f.WriteRevocationResponse(t.Context(), rw, err) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			rw := httptest.NewRecorder()
+			write(rw, ErrInvalidClient)
+			assert.Equal(t, http.StatusUnauthorized, rw.Code)
+			assert.Equal(t, `Basic realm="OAuth 2.0 Client"`, rw.Header().Get("WWW-Authenticate"))
+
+			rw = httptest.NewRecorder()
+			write(rw, ErrInvalidGrant)
+			assert.Equal(t, http.StatusBadRequest, rw.Code)
+			assert.Empty(t, rw.Header().Get("WWW-Authenticate"))
+		})
+	}
+}
+
 func TestWriteAccessError_RFC6749(t *testing.T) {
 	// https://tools.ietf.org/html/rfc6749#section-5.2
 

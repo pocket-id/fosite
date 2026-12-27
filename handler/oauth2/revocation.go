@@ -7,6 +7,7 @@ package oauth2
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/ory/x/errorsx"
 
@@ -17,6 +18,7 @@ var _ fosite.RevocationHandler = (*TokenRevocationHandler)(nil)
 
 type TokenRevocationHandler struct {
 	Storage interface {
+		fosite.Transactional
 		TokenRevocationStorageProvider
 		AccessTokenStorageProvider
 		RefreshTokenStorageProvider
@@ -29,7 +31,7 @@ type TokenRevocationHandler struct {
 
 // RevokeToken implements https://tools.ietf.org/html/rfc7009#section-2.1
 // The token type hint indicates which token type check should be performed first.
-func (r *TokenRevocationHandler) RevokeToken(ctx context.Context, token string, tokenType fosite.TokenType, client fosite.Client) error {
+func (r *TokenRevocationHandler) RevokeToken(ctx context.Context, token string, tokenType fosite.TokenType, client fosite.Client) (fosite.Requester, error) {
 	discoveryFuncs := []func() (request fosite.Requester, err error){
 		func() (request fosite.Requester, err error) {
 			// Refresh token
@@ -55,27 +57,36 @@ func (r *TokenRevocationHandler) RevokeToken(ctx context.Context, token string, 
 	}
 	// err2 can only be not nil if first err1 was not nil
 	if err2 != nil {
-		return storeErrorsToRevocationError(err1, err2)
+		err := unexpectedStoreErrors(err1, err2)
+		if err != nil {
+			return nil, errorsx.WithStack(fosite.ErrTemporarilyUnavailable.WithWrap(err))
+		}
+		// The client wants the token to be invalid, which it already is
+		return nil, nil
 	}
 
 	if ar.GetClient().GetID() != client.GetID() {
-		return errorsx.WithStack(fosite.ErrUnauthorizedClient)
+		return nil, errorsx.WithStack(fosite.ErrInvalidGrant.WithHint("The token was issued to another OAuth 2.0 Client."))
 	}
 
+	// Revoking only the refresh token would leave access tokens behind that a retry can't find anymore, because the refresh token it sends is already revoked
 	requestID := ar.GetID()
-	err1 = r.Storage.TokenRevocationStorage().RevokeRefreshToken(ctx, requestID)
-	err2 = r.Storage.TokenRevocationStorage().RevokeAccessToken(ctx, requestID)
-
-	return storeErrorsToRevocationError(err1, err2)
+	err := r.Storage.Transaction(ctx, func(ctx context.Context) error {
+		err := unexpectedStoreErrors(r.Storage.TokenRevocationStorage().RevokeRefreshToken(ctx, requestID))
+		if err != nil {
+			return err
+		}
+		return unexpectedStoreErrors(r.Storage.TokenRevocationStorage().RevokeAccessToken(ctx, requestID))
+	})
+	if err != nil {
+		return nil, errorsx.WithStack(fosite.ErrTemporarilyUnavailable.WithWrap(err))
+	}
+	return ar, nil
 }
 
-func storeErrorsToRevocationError(err1, err2 error) error {
-	// both errors are fosite.ErrNotFound and fosite.ErrInactiveToken or nil <=> the token is revoked
-	if (errors.Is(err1, fosite.ErrNotFound) || errors.Is(err1, fosite.ErrInactiveToken) || err1 == nil) &&
-		(errors.Is(err2, fosite.ErrNotFound) || errors.Is(err2, fosite.ErrInactiveToken) || err2 == nil) {
-		return nil
-	}
-
-	// there was an unexpected error => the token may still exist and the client should retry later
-	return errorsx.WithStack(fosite.ErrTemporarilyUnavailable.WithWrap(errors.Join(err1, err2)))
+// unexpectedStoreErrors joins the errors after which a token may still be valid, which leaves out those of tokens that don't exist or are already revoked
+func unexpectedStoreErrors(errs ...error) error {
+	return errors.Join(slices.DeleteFunc(errs, func(err error) bool {
+		return errors.Is(err, fosite.ErrNotFound) || errors.Is(err, fosite.ErrInactiveToken)
+	})...)
 }

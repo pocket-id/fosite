@@ -55,7 +55,8 @@ type TokenEndpointHandler interface {
 // token as well.
 type RevocationHandler interface {
 	// RevokeToken handles access and refresh token revocation.
-	RevokeToken(ctx context.Context, token string, tokenType TokenType, client Client) error
+	// It returns the request the revoked tokens were granted for, or nil if the token is unknown or was already revoked.
+	RevokeToken(ctx context.Context, token string, tokenType TokenType, client Client) (Requester, error)
 }
 
 // PushedAuthorizeEndpointHandler is the interface that handles PAR (https://datatracker.ietf.org/doc/html/rfc9126)

@@ -33,46 +33,62 @@ import (
 // * https://tools.ietf.org/html/rfc7009#section-2.2
 // An invalid token type hint value is ignored by the authorization
 // server and does not influence the revocation response.
-func (f *Fosite) NewRevocationRequest(ctx context.Context, r *http.Request) (err error) {
+//
+// It returns the request the revoked tokens were granted for, or nil if the token is unknown or was already revoked.
+func (f *Fosite) NewRevocationRequest(ctx context.Context, r *http.Request) (_ Requester, err error) {
 	ctx, span := trace.SpanFromContext(ctx).TracerProvider().Tracer("github.com/pocket-id/fosite").Start(ctx, "Fosite.NewRevocationRequest")
 	defer otelx.End(span, &err)
 
 	ctx = context.WithValue(ctx, RequestContextKey, r)
 
 	if r.Method != "POST" {
-		return errorsx.WithStack(ErrInvalidRequest.WithHintf("HTTP method is '%s' but expected 'POST'.", r.Method))
+		return nil, errorsx.WithStack(ErrInvalidRequest.WithHintf("HTTP method is '%s' but expected 'POST'.", r.Method))
 	}
 
 	// Malformed parameters are skipped, and multipart bodies are not read because their file parts would fill the disk with temporary files
 	_ = r.ParseForm()
 	if len(r.PostForm) == 0 {
-		return errorsx.WithStack(ErrInvalidRequest.WithHint("The POST body can not be empty."))
+		return nil, errorsx.WithStack(ErrInvalidRequest.WithHint("The POST body can not be empty."))
+	}
+
+	// Only the first value would be used, so a client that sends two tokens would take both for revoked
+	for _, name := range []string{"token", "token_type_hint", "client_id", "client_secret", "client_assertion", "client_assertion_type"} {
+		if len(r.PostForm[name]) > 1 {
+			return nil, errorsx.WithStack(ErrInvalidRequest.WithHintf("The '%s' parameter must not be included more than once.", name))
+		}
 	}
 
 	client, err := f.AuthenticateClient(ctx, r, r.PostForm)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	token := r.PostForm.Get("token")
+	if token == "" {
+		return nil, errorsx.WithStack(ErrInvalidRequest.WithHint("Request parameter 'token' is missing"))
+	}
 	tokenTypeHint := TokenType(r.PostForm.Get("token_type_hint"))
 
 	var found = false
+	var revoked Requester
 	for _, loader := range f.Config.GetRevocationHandlers(ctx) {
-		if err := loader.RevokeToken(ctx, token, tokenTypeHint, client); err == nil {
-			found = true
-		} else if errors.Is(err, ErrUnknownRequest) {
-			// do nothing
+		request, err := loader.RevokeToken(ctx, token, tokenTypeHint, client)
+		if errors.Is(err, ErrUnknownRequest) {
+			continue
 		} else if err != nil {
-			return err
+			return nil, err
+		}
+		found = true
+		if request != nil {
+			revoked = request
 		}
 	}
 
 	if !found {
-		return errorsx.WithStack(ErrInvalidRequest)
+		return nil, errorsx.WithStack(ErrInvalidRequest)
 	}
 
-	return nil
+	return revoked, nil
 }
 
 // WriteRevocationResponse writes a token revocation response as specified in:

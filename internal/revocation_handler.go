@@ -46,11 +46,12 @@ func (m *MockRevocationHandler) EXPECT() *MockRevocationHandlerMockRecorder {
 }
 
 // RevokeToken mocks base method.
-func (m *MockRevocationHandler) RevokeToken(ctx context.Context, token string, tokenType fosite.TokenType, client fosite.Client) error {
+func (m *MockRevocationHandler) RevokeToken(ctx context.Context, token string, tokenType fosite.TokenType, client fosite.Client) (fosite.Requester, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RevokeToken", ctx, token, tokenType, client)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(fosite.Requester)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // RevokeToken indicates an expected call of RevokeToken.

@@ -160,10 +160,11 @@ type OAuth2Provider interface {
 	WriteDeviceResponse(ctx context.Context, rw http.ResponseWriter, requester DeviceRequester, responder DeviceResponder)
 
 	// NewRevocationRequest handles incoming token revocation requests and validates various parameters.
+	// It returns the request the revoked tokens were granted for, or nil if the token is unknown or was already revoked.
 	//
 	// The following specs must be considered in any implementation of this method:
 	// https://tools.ietf.org/html/rfc7009#section-2.1
-	NewRevocationRequest(ctx context.Context, r *http.Request) error
+	NewRevocationRequest(ctx context.Context, r *http.Request) (Requester, error)
 
 	// WriteRevocationResponse writes the revoke response.
 	//

@@ -29,15 +29,17 @@ func TestNewRevocationRequest(t *testing.T) {
 	t.Cleanup(ctrl.Finish)
 
 	client := &DefaultClient{}
+	revoked := NewRequest()
 	config := &Config{ClientSecretsHasher: hasher}
 	fosite := &Fosite{Store: store, Config: config}
 	for k, c := range []struct {
-		header    http.Header
-		form      url.Values
-		mock      func()
-		method    string
-		expectErr error
-		handlers  RevocationHandlers
+		header        http.Header
+		form          url.Values
+		mock          func()
+		method        string
+		expectErr     error
+		expectRevoked Requester
+		handlers      RevocationHandlers
 	}{
 		{
 			header:    http.Header{},
@@ -58,7 +60,42 @@ func TestNewRevocationRequest(t *testing.T) {
 				"token": {"foo"},
 			},
 			mock:      func() {},
+			expectErr: ErrInvalidClient,
+		},
+		{
+			header: http.Header{
+				"Authorization": {"Bearer foo"},
+			},
+			method: "POST",
+			form: url.Values{
+				"token": {"foo"},
+			},
+			mock:      func() {},
+			expectErr: ErrInvalidClient,
+		},
+		{
+			header: http.Header{},
+			method: "POST",
+			form: url.Values{
+				"token":     {"foo", "bar"},
+				"client_id": {"foo"},
+			},
+			mock:      func() {},
 			expectErr: ErrInvalidRequest,
+		},
+		{
+			header: http.Header{},
+			method: "POST",
+			form: url.Values{
+				"token":     {""},
+				"client_id": {"foo"},
+			},
+			mock: func() {
+				store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
+				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("foo")).Return(&DefaultClient{Public: true}, nil)
+			},
+			expectErr: ErrInvalidRequest,
+			handlers:  RevocationHandlers{handler},
 		},
 		{
 			header: http.Header{
@@ -106,7 +143,7 @@ func TestNewRevocationRequest(t *testing.T) {
 				client.Secret = []byte("foo")
 				client.Public = false
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("foo")), gomock.Eq([]byte("bar"))).Return(nil)
-				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil)
 			},
 			handlers: RevocationHandlers{handler},
 		},
@@ -126,7 +163,7 @@ func TestNewRevocationRequest(t *testing.T) {
 				client.Secret = []byte("foo")
 				client.Public = false
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("foo")), gomock.Eq([]byte("bar"))).Return(nil)
-				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil)
 			},
 			handlers: RevocationHandlers{handler},
 		},
@@ -144,7 +181,7 @@ func TestNewRevocationRequest(t *testing.T) {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
 				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("foo")).Return(client, nil)
 				client.Public = true
-				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil)
 			},
 			handlers: RevocationHandlers{handler},
 		},
@@ -164,7 +201,7 @@ func TestNewRevocationRequest(t *testing.T) {
 				client.Secret = []byte("foo")
 				client.Public = false
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("foo")), gomock.Eq([]byte("bar"))).Return(nil)
-				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil)
 			},
 			handlers: RevocationHandlers{handler},
 		},
@@ -184,9 +221,10 @@ func TestNewRevocationRequest(t *testing.T) {
 				client.Secret = []byte("foo")
 				client.Public = false
 				hasher.EXPECT().Compare(gomock.Any(), gomock.Eq([]byte("foo")), gomock.Eq([]byte("bar"))).Return(nil)
-				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+				handler.EXPECT().RevokeToken(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(revoked, nil)
 			},
-			handlers: RevocationHandlers{handler},
+			expectRevoked: revoked,
+			handlers:      RevocationHandlers{handler},
 		},
 	} {
 		t.Run(fmt.Sprintf("case=%d", k), func(t *testing.T) {
@@ -199,7 +237,8 @@ func TestNewRevocationRequest(t *testing.T) {
 			c.mock()
 			ctx := NewContext()
 			config.RevocationHandlers = c.handlers
-			err := fosite.NewRevocationRequest(ctx, r)
+			got, err := fosite.NewRevocationRequest(ctx, r)
+			assert.Equal(t, c.expectRevoked, got)
 
 			if c.expectErr != nil {
 				assert.EqualError(t, err, c.expectErr.Error())

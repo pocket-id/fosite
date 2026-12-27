@@ -436,7 +436,7 @@ func TestNewAccessRequestWithMixedClientAuth(t *testing.T) {
 				handlerWithoutClientAuth.EXPECT().HandleTokenEndpointRequest(gomock.Any(), gomock.Any()).Return(nil)
 			},
 			method:    "POST",
-			expectErr: ErrInvalidRequest,
+			expectErr: ErrInvalidClient,
 			handlers:  TokenEndpointHandlers{handlerWithoutClientAuth, handlerWithClientAuth},
 		},
 	} {
@@ -593,7 +593,8 @@ func TestUploadedFilesAreNotStored(t *testing.T) {
 			return err
 		},
 		"revocation": func(r *http.Request) error {
-			return provider.NewRevocationRequest(r.Context(), r)
+			_, err := provider.NewRevocationRequest(r.Context(), r)
+			return err
 		},
 		"bearer token": func(r *http.Request) error {
 			assert.Empty(t, AccessTokenFromRequest(r))

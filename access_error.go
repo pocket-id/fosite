@@ -20,11 +20,8 @@ func (f *Fosite) writeJsonError(ctx context.Context, rw http.ResponseWriter, req
 	rw.Header().Set("Cache-Control", "no-store")
 	rw.Header().Set("Pragma", "no-cache")
 
-	rfcerr := ErrorToRFC6749Error(err).WithLegacyFormat(f.Config.GetUseLegacyErrorFormat(ctx)).WithExposeDebug(f.Config.GetSendDebugMessagesToClients(ctx))
-
-	if requester != nil {
-		rfcerr = rfcerr.WithLocalizer(f.Config.GetMessageCatalog(ctx), getLangFromRequester(requester))
-	}
+	rfcerr := ErrorToRFC6749Error(err).WithLegacyFormat(f.Config.GetUseLegacyErrorFormat(ctx)).
+		WithExposeDebug(f.Config.GetSendDebugMessagesToClients(ctx)).WithLocalizer(f.Config.GetMessageCatalog(ctx), getLangFromRequester(requester))
 
 	js, err := json.Marshal(rfcerr)
 	if err != nil {
@@ -35,6 +32,11 @@ func (f *Fosite) writeJsonError(ctx context.Context, rw http.ResponseWriter, req
 			http.Error(rw, `{"error":"server_error"}`, http.StatusInternalServerError)
 		}
 		return
+	}
+
+	// RFC 6749 requires the challenge when a client that used the Authorization header fails to authenticate
+	if rfcerr.CodeField == http.StatusUnauthorized {
+		rw.Header().Add("WWW-Authenticate", `Basic realm="OAuth 2.0 Client"`)
 	}
 
 	rw.WriteHeader(rfcerr.CodeField)

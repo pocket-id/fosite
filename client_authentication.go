@@ -398,7 +398,7 @@ func clientCredentialsFromRequestBody(form url.Values, forceID bool) (clientID, 
 	clientSecret = form.Get("client_secret")
 
 	if clientID == "" && forceID {
-		return "", "", errorsx.WithStack(ErrInvalidRequest.WithHint("Client credentials missing or malformed in both HTTP Authorization header and HTTP POST body."))
+		return "", "", errorsx.WithStack(ErrInvalidClient.WithHint("Client credentials missing or malformed in both HTTP Authorization header and HTTP POST body."))
 	}
 
 	return clientID, clientSecret, nil

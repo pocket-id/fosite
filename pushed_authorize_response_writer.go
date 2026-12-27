@@ -7,7 +7,6 @@ package fosite
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	"go.opentelemetry.io/otel/trace"
@@ -72,25 +71,5 @@ func (f *Fosite) WritePushedAuthorizeResponse(ctx context.Context, rw http.Respo
 
 // WritePushedAuthorizeError writes the PAR error
 func (f *Fosite) WritePushedAuthorizeError(ctx context.Context, rw http.ResponseWriter, ar AuthorizeRequester, err error) {
-	rw.Header().Set("Cache-Control", "no-store")
-	rw.Header().Set("Pragma", "no-cache")
-	rw.Header().Set("Content-Type", "application/json;charset=UTF-8")
-
-	sendDebugMessagesToClient := f.Config.GetSendDebugMessagesToClients(ctx)
-	rfcerr := ErrorToRFC6749Error(err).WithLegacyFormat(f.Config.GetUseLegacyErrorFormat(ctx)).
-		WithExposeDebug(sendDebugMessagesToClient).WithLocalizer(f.Config.GetMessageCatalog(ctx), getLangFromRequester(ar))
-
-	js, err := json.Marshal(rfcerr)
-	if err != nil {
-		if sendDebugMessagesToClient {
-			errorMessage := EscapeJSONString(err.Error())
-			http.Error(rw, fmt.Sprintf(`{"error":"server_error","error_description":"%s"}`, errorMessage), http.StatusInternalServerError)
-		} else {
-			http.Error(rw, `{"error":"server_error"}`, http.StatusInternalServerError)
-		}
-		return
-	}
-
-	rw.WriteHeader(rfcerr.CodeField)
-	_, _ = rw.Write(js)
+	f.writeJsonError(ctx, rw, ar, err)
 }
