@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ory/x/errorsx"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -39,7 +40,11 @@ func (f ClientResolverFunc) ResolveClient(ctx context.Context, clientID string, 
 func (f *Fosite) resolveClient(ctx context.Context, clientID string) (Client, error) {
 	// The store is only consulted when the resolver delegates to it.
 	next := ClientLookupFunc(func(ctx context.Context, clientID string) (Client, error) {
-		return f.Store.FositeClientManager().GetClient(ctx, clientID)
+		client, err := f.Store.FositeClientManager().GetClient(ctx, clientID)
+		if err != nil && !errors.As(err, new(*RFC6749Error)) {
+			return nil, errorsx.WithStack(ErrTemporarilyUnavailable.WithWrap(err).WithDebug(err.Error()))
+		}
+		return client, err
 	})
 	if provider, ok := f.Config.(ClientResolverProvider); ok {
 		if resolver := provider.GetClientResolver(ctx); resolver != nil {
@@ -50,8 +55,11 @@ func (f *Fosite) resolveClient(ctx context.Context, clientID string) (Client, er
 }
 
 // clientLookupError maps a failed client lookup to the error the caller is answered with
-// A metadata document that is temporarily unreachable says nothing about the client, so the caller is asked to retry instead of being told the client is invalid
+// A storage or metadata document that is temporarily unreachable says nothing about the client, so the caller is asked to retry instead of being told the client is invalid
 func clientLookupError(err error) *RFC6749Error {
+	if errors.Is(err, ErrTemporarilyUnavailable) {
+		return ErrorToRFC6749Error(err)
+	}
 	rfcErr := ErrInvalidClient
 	if errors.Is(err, ErrCIMDTemporarilyUnavailable) {
 		rfcErr = ErrTemporarilyUnavailable.WithHint("The client metadata document could not be retrieved. Try again later.")

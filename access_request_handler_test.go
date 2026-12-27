@@ -85,7 +85,7 @@ func TestNewAccessRequest(t *testing.T) {
 			expectErr: ErrInvalidClient,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
-				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("foo")).Return(nil, errors.New(""))
+				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("foo")).Return(nil, ErrNotFound)
 			},
 			handlers: TokenEndpointHandlers{handler},
 		},
@@ -111,7 +111,7 @@ func TestNewAccessRequest(t *testing.T) {
 			expectErr: ErrInvalidClient,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
-				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("foo")).Return(nil, errors.New(""))
+				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("foo")).Return(nil, ErrNotFound)
 			},
 			handlers: TokenEndpointHandlers{handler},
 		},
@@ -277,7 +277,7 @@ func TestNewAccessRequestWithoutClientAuth(t *testing.T) {
 			mock: func() {
 				// despite error from storage, we should success, because client auth is not required
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
-				clientManager.EXPECT().GetClient(gomock.Any(), "foo").Return(nil, errors.New("no client")).Times(1)
+				clientManager.EXPECT().GetClient(gomock.Any(), "foo").Return(nil, ErrNotFound).Times(1)
 				handler.EXPECT().HandleTokenEndpointRequest(gomock.Any(), gomock.Any()).Return(nil)
 			},
 			method: "POST",

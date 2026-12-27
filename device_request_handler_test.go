@@ -65,7 +65,7 @@ func TestNewDeviceRequestWithPublicClient(t *testing.T) {
 		method:        "POST",
 		mock: func() {
 			store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
-			clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("client_id")).Return(nil, errors.New(""))
+			clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("client_id")).Return(nil, ErrNotFound)
 		},
 	}, {
 		description: "fails because scope not allowed",

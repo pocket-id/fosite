@@ -10,8 +10,8 @@ import (
 
 // ClientManager defines the (persistent) manager interface for clients.
 type ClientManager interface {
-	// GetClient loads the client by its ID or returns an error
-	// if the client does not exist or another error occurred.
+	// GetClient loads the client by its ID or returns ErrNotFound if it does not exist.
+	// Any error that is not an RFC6749Error means that the lookup itself failed, so the caller is asked to try again later.
 	GetClient(ctx context.Context, id string) (Client, error)
 	// ClientAssertionJWTValid returns an error if the JTI is
 	// known or the DB check failed and nil if the JTI is not known.

@@ -108,7 +108,7 @@ func TestNewRevocationRequest(t *testing.T) {
 			expectErr: ErrInvalidClient,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
-				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("foo")).Return(nil, errors.New(""))
+				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Eq("foo")).Return(nil, ErrNotFound)
 			},
 		},
 		{

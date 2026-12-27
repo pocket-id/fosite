@@ -6,7 +6,6 @@ package fosite
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -47,11 +46,6 @@ func (f *Fosite) NewPushedAuthorizeRequest(ctx context.Context, r *http.Request)
 	// (Section 2.3 of [RFC6749]).
 	client, err := f.AuthenticateClient(ctx, r, r.Form)
 	if err != nil {
-		var rfcerr *RFC6749Error
-		if errors.As(err, &rfcerr) && rfcerr.ErrorField != ErrInvalidClient.ErrorField {
-			return request, errorsx.WithStack(ErrInvalidClient.WithHint("The requested OAuth 2.0 Client could not be authenticated.").WithWrap(err).WithDebug(err.Error()))
-		}
-
 		return request, err
 	}
 	request.Client = client

@@ -50,7 +50,7 @@ func TestNewAuthorizeRequest(t *testing.T) {
 			expectedError: ErrInvalidClient,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
-				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Any()).Return(nil, errors.New("foo"))
+				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Any()).Return(nil, ErrNotFound)
 			},
 		},
 		/* invalid redirect uri */
@@ -61,7 +61,7 @@ func TestNewAuthorizeRequest(t *testing.T) {
 			expectedError: ErrInvalidClient,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
-				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Any()).Return(nil, errors.New("foo"))
+				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Any()).Return(nil, ErrNotFound)
 			},
 		},
 		/* invalid client */
@@ -72,7 +72,7 @@ func TestNewAuthorizeRequest(t *testing.T) {
 			expectedError: ErrInvalidClient,
 			mock: func() {
 				store.EXPECT().FositeClientManager().Return(clientManager).Times(1)
-				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Any()).Return(nil, errors.New("foo"))
+				clientManager.EXPECT().GetClient(gomock.Any(), gomock.Any()).Return(nil, ErrNotFound)
 			},
 		},
 		/* redirect client mismatch */

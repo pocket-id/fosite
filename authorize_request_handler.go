@@ -488,8 +488,8 @@ func (f *Fosite) newAuthorizeRequest(ctx context.Context, r *http.Request, isPAR
 
 	client, err := f.resolveClient(ctx, request.GetRequestForm().Get("client_id"))
 	if err != nil {
-		if errors.Is(err, ErrCIMDTemporarilyUnavailable) {
-			return request, errorsx.WithStack(clientLookupError(err))
+		if lookupErr := clientLookupError(err); errors.Is(lookupErr, ErrTemporarilyUnavailable) {
+			return request, errorsx.WithStack(lookupErr)
 		}
 		hint := "The requested OAuth 2.0 Client does not exist."
 		if errors.Is(err, errCIMDNoStoreUnsupported) {
