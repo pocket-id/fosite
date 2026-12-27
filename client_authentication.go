@@ -111,6 +111,13 @@ func (s cimdJWKSFetcherStrategy) Resolve(ctx context.Context, _ string, ignoreCa
 // AuthenticateClient authenticates client requests using the configured strategy
 // `Fosite.ClientAuthenticationStrategy`, if nil it uses `Fosite.DefaultClientAuthenticationStrategy`
 func (f *Fosite) AuthenticateClient(ctx context.Context, r *http.Request, form url.Values) (Client, error) {
+	// RFC 6749 allows one authentication method per request, and a client that sends two would not notice that one of them is wrong
+	_, _, basic := r.BasicAuth()
+	secret, assertion := form.Get("client_secret") != "", form.Get("client_assertion") != ""
+	if basic && secret || basic && assertion || secret && assertion {
+		return nil, errorsx.WithStack(ErrInvalidRequest.WithHint("The request must not use more than one client authentication method."))
+	}
+
 	if s := f.Config.GetClientAuthenticationStrategy(ctx); s != nil {
 		return s(ctx, r, form)
 	}

@@ -802,3 +802,29 @@ func TestAuthenticateClientRefusesAnAssertionThatExpiresMeanwhile(t *testing.T) 
 		require.ErrorIs(t, err, ErrInvalidClient)
 	})
 }
+
+func TestAuthenticateClientAcceptsOnlyOneMethod(t *testing.T) {
+	store := storage.NewMemoryStore()
+	store.Clients["foo"] = &DefaultClient{ID: "foo", Public: true}
+	f := &Fosite{Store: store, Config: &Config{}}
+
+	for name, c := range map[string]struct {
+		basic     bool
+		form      url.Values
+		expectErr error
+	}{
+		"header and secret":    {basic: true, form: url.Values{"client_secret": {"bar"}}, expectErr: ErrInvalidRequest},
+		"header and assertion": {basic: true, form: url.Values{"client_assertion": {"jwt"}}, expectErr: ErrInvalidRequest},
+		"secret and assertion": {form: url.Values{"client_id": {"foo"}, "client_secret": {"bar"}, "client_assertion": {"jwt"}}, expectErr: ErrInvalidRequest},
+		"header and client ID": {basic: true, form: url.Values{"client_id": {"foo"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/token", nil)
+			if c.basic {
+				r.SetBasicAuth("foo", "bar")
+			}
+			_, err := f.AuthenticateClient(t.Context(), r, c.form)
+			require.ErrorIs(t, err, c.expectErr)
+		})
+	}
+}
