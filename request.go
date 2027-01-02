@@ -150,21 +150,15 @@ func (a *Request) Merge(request Requester) {
 	}
 }
 
-var defaultAllowedParameters = []string{"grant_type", "response_type", "scope", "client_id"}
-
 func (a *Request) Sanitize(allowedParameters []string) Requester {
 	b := new(Request)
-	allowed := map[string]bool{}
-	for _, v := range append(allowedParameters, defaultAllowedParameters...) {
-		allowed[v] = true
-	}
-
 	*b = *a
 	b.ID = a.GetID()
 	b.Form = url.Values{}
-	for k := range a.Form {
-		if allowed[k] {
-			b.Form[k] = a.Form[k]
+	for _, k := range allowedParameters {
+		v, ok := a.Form[k]
+		if ok {
+			b.Form[k] = v
 		}
 	}
 

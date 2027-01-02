@@ -149,6 +149,10 @@ func TestSanitizeRequest(t *testing.T) {
 	assert.Equal(t, "fasdf", b.GetRequestForm().Get("bar"))
 	assert.Equal(t, []string{"fasdf", "faaaa"}, b.GetRequestForm()["bar"])
 	assert.Equal(t, "fasdf", b.GetRequestForm().Get("baz"))
+	// The size of these isn't limited, so a storage must not get them without asking for them
+	for _, parameter := range []string{"grant_type", "response_type", "client_id", "scope"} {
+		assert.NotContains(t, b.GetRequestForm(), parameter)
+	}
 
 	assert.Equal(t, "fasdf", a.GetRequestForm().Get("foo"))
 	assert.Equal(t, "fasdf", a.GetRequestForm().Get("bar"))
